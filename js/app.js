@@ -116,13 +116,14 @@
       const other = state.lang === "ru" ? "우크라이나어" : "러시아어";
       return `
         <h1>${LANG_NAME[state.lang]} 알파벳 (${list.length}자)</h1>
-        <p class="sub">테두리가 강조된 글자는 ${other}에는 없는 글자입니다. 🔊를 누르면 예시 단어를 들려줍니다.</p>
+        <p class="sub">테두리가 강조된 글자는 ${other}에는 없는 글자입니다. 글자 카드를 누르면 글자 이름을, 🔊를 누르면 예시 단어를 들려줍니다.</p>
         <div class="grid letters">
           ${list.map((a) => `
-            <div class="card letter ${UNIQUE[state.lang].includes(a.l) ? "unique" : ""}">
+            <div class="card letter ${UNIQUE[state.lang].includes(a.l) ? "unique" : ""}" data-say="${esc(a.nc)}" role="button" tabindex="0" title="눌러서 글자 이름 듣기">
               ${speakBtn(a.ex)}
               <div class="big">${esc(a.l)}</div>
-              <div class="pron">${esc(a.p)}</div>
+              <div class="name">${esc(a.n)}</div>
+              <div class="pron">소리 ${esc(a.p)}</div>
               <div class="note">${esc(a.note)}</div>
               <div class="ex">${fmt(a.ex)} · ${esc(a.exKo)}</div>
             </div>`).join("")}
@@ -347,11 +348,12 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],#flash");
+    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],#flash");
     if (!t) return;
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak); }
+    if (d.say) return speak(d.say);
     if (d.go) return go(d.go);
     if (d.cat) { state.cat = d.cat; if (state.view === "quiz") state.quiz = null; return render(); }
     if (d.known) { toggleKnown(d.known); return render(); }

@@ -94,7 +94,10 @@ h2 { font-size: 1.2rem; margin: 28px 0 12px; }
 /* 알파벳 */
 .letter { text-align: center; position: relative; }
 .letter .big { font-size: 2.2rem; font-weight: 700; color: var(--accent); }
-.letter .pron { font-weight: 600; }
+.letter { cursor: pointer; }
+.letter:hover { border-color: var(--accent); }
+.letter .name { font-size: 1.35rem; font-weight: 800; }
+.letter .pron { font-size: .85rem; color: var(--muted); }
 .letter .note { font-size: .78rem; color: var(--muted); min-height: 1.2em; }
 .letter .ex { font-size: .85rem; margin-top: 6px; border-top: 1px dashed var(--line); padding-top: 6px; }
 .letter .speak { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; font-size: .8rem; }
