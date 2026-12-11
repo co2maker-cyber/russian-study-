@@ -1,11 +1,16 @@
 (() => {
+  // localStorage가 막힌 환경(샌드박스 등)에서도 동작하도록 감싼다
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
   const LANG_NAME = { ru: "러시아어", uk: "우크라이나어" };
   const TTS_LANG = { ru: "ru-RU", uk: "uk-UA" };
   const UNIQUE = { ru: ["Ё ё", "Ъ ъ", "Ы ы", "Э э"], uk: ["Ґ ґ", "Є є", "І і", "Ї ї"] };
 
   const state = {
-    lang: localStorage.getItem("lang") || "ru",
-    stress: localStorage.getItem("stress") !== "off",
+    lang: store.get("lang") || "ru",
+    stress: store.get("stress") !== "off",
     view: "home",
     cat: "all",
     cards: null,
@@ -18,8 +23,8 @@
 
   // ---------- 진도 저장 ----------
   const knownKey = () => `known-${state.lang}`;
-  const getKnown = () => new Set(JSON.parse(localStorage.getItem(knownKey()) || "[]"));
-  const setKnown = (set) => localStorage.setItem(knownKey(), JSON.stringify([...set]));
+  const getKnown = () => new Set(JSON.parse(store.get(knownKey()) || "[]"));
+  const setKnown = (set) => store.set(knownKey(), JSON.stringify([...set]));
   const toggleKnown = (id) => { const k = getKnown(); k.has(id) ? k.delete(id) : k.add(id); setKnown(k); };
 
   // 모든 단어를 {id, cat, ...} 형태로 펼치기
@@ -277,7 +282,7 @@
 
   document.getElementById("stress-toggle").addEventListener("click", () => {
     state.stress = !state.stress;
-    localStorage.setItem("stress", state.stress ? "on" : "off");
+    store.set("stress", state.stress ? "on" : "off");
     render();
   });
 
@@ -285,7 +290,7 @@
     const b = e.target.closest("button[data-lang]");
     if (!b) return;
     state.lang = b.dataset.lang;
-    localStorage.setItem("lang", state.lang);
+    store.set("lang", state.lang);
     state.quiz = null;
     render();
   });
