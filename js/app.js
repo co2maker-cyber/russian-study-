@@ -13,6 +13,8 @@
     stress: store.get("stress") !== "off",
     view: "home",
     cat: "all",
+    lesson: 0,
+    gAns: {},
     cards: null,
     quiz: null,
   };
@@ -85,6 +87,7 @@
         ["words", "📖", "단어장", `주제별 단어 ${total}개`],
         ["cards", "🃏", "플래시카드", "뒤집으며 암기하기"],
         ["quiz", "✅", "퀴즈", "4지선다 10문제"],
+        ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
         ["compare", "⚖️", "러↔우 비교", "두 언어의 차이점"],
       ];
       return `
@@ -220,6 +223,49 @@
         </div>`;
     },
 
+    grammar() {
+      const L = GRAMMAR[state.lesson];
+      const c = L[state.lang];
+      const block = (b) => {
+        if (b.t === "p") return `<p>${fmt(b.text)}</p>`;
+        if (b.t === "tip") return `<div class="tip">💡 ${fmt(b.text)}</div>`;
+        if (b.t === "table") return `<div class="scroll"><table class="g-table"><thead><tr>${b.head.map((h) => `<th>${fmt(h)}</th>`).join("")}</tr></thead>
+          <tbody>${b.rows.map((r) => `<tr>${r.map((x, i) => `<td class="${/[а-яёіїєґ]/i.test(x) ? "word" : ""}">${fmt(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+        if (b.t === "ex") return `<ul class="ex-list">${b.items.map(([t, k]) => `
+          <li>${speakBtn(t)}<div><div class="word">${fmt(t)}</div><div class="p">${esc(k)}</div></div></li>`).join("")}</ul>`;
+        return "";
+      };
+      const checks = c.check.map((q, qi) => {
+        const key = `${state.lang}:${L.id}:${qi}`;
+        const ans = state.gAns[key];
+        return `<div class="g-check">
+          <div class="g-q">${qi + 1}. ${fmt(q.q)}</div>
+          <div class="row">${q.opts.map((o, oi) => {
+            let cls = "";
+            if (ans != null) { if (oi === q.a) cls = "correct"; else if (oi === ans) cls = "wrong"; }
+            return `<button class="option sm ${cls}" data-gq="${key}:${oi}" ${ans != null ? "disabled" : ""}>${fmt(o)}</button>`;
+          }).join("")}</div>
+          ${ans != null ? `<div class="p">${ans === q.a ? "정답입니다! ✓" : "다시 한번 확인해 보세요."}</div>` : ""}
+        </div>`;
+      }).join("");
+      const n = GRAMMAR.length;
+      return `
+        <h1>문법 강의 <small class="sub">${LANG_NAME[state.lang]}</small></h1>
+        <p class="sub">처음부터 순서대로 보는 것을 추천합니다. 상단에서 언어를 바꾸면 같은 강의를 다른 언어로 볼 수 있습니다.</p>
+        <div class="chips">${GRAMMAR.map((g, i) => `<button class="chip ${i === state.lesson ? "active" : ""}" data-lesson="${i}">${i + 1}. ${esc(g.title)}</button>`).join("")}</div>
+        <article class="card lesson">
+          <h2>${state.lesson + 1}강. ${esc(L.title)}</h2>
+          ${c.blocks.map(block).join("")}
+          <h3>확인 문제</h3>
+          ${checks}
+          <button class="btn" data-greset="${state.lang}:${L.id}">문제 다시 풀기</button>
+        </article>
+        <div class="row" style="justify-content:space-between;margin-top:14px">
+          <button class="btn" data-lesson="${state.lesson - 1}" ${state.lesson === 0 ? "disabled" : ""}>← 이전 강의</button>
+          <button class="btn primary" data-lesson="${state.lesson + 1}" ${state.lesson === n - 1 ? "disabled" : ""}>다음 강의 →</button>
+        </div>`;
+    },
+
     compare() {
       const list = allWords();
       return `
@@ -301,7 +347,7 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],#flash");
+    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],#flash");
     if (!t) return;
     const d = t.dataset;
 
@@ -320,6 +366,16 @@
       return render();
     }
 
+    if (d.lesson != null) { state.lesson = Number(d.lesson); render(); return window.scrollTo(0, 0); }
+    if (d.gq) {
+      const i = d.gq.lastIndexOf(":");
+      state.gAns[d.gq.slice(0, i)] = Number(d.gq.slice(i + 1));
+      return render();
+    }
+    if (d.greset) {
+      for (const k of Object.keys(state.gAns)) if (k.startsWith(d.greset + ":")) delete state.gAns[k];
+      return render();
+    }
     if (d.quiz === "start") { startQuiz(); return render(); }
     if (d.quiz === "reset") { state.quiz = null; return render(); }
     if (d.quiz === "next") { state.quiz.i++; return render(); }
