@@ -266,7 +266,8 @@
       const tokens = tokenize(term(s));
       const ko = state.lang === "uk" && s.koUk ? s.koUk : s.ko;
       const done = st.checked === true;
-      const tags = ["전체", ...new Set(SENTENCES.map((x) => x.tag))];
+      const ORDER = ["일상", "식당·쇼핑", "여행", "응급", "군사"];
+      const tags = ["전체", ...[...new Set(SENTENCES.map((x) => x.tag))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))];
       const slot = st.picked.map((ti, pos) => {
         let cls = "";
         if (st.checked === false) cls = st.tiles[ti] === tokens[pos] ? "ok" : "ng";
