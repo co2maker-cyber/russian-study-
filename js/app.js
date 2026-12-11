@@ -89,6 +89,7 @@
         ["cards", "🃏", "플래시카드", "뒤집으며 암기하기"],
         ["quiz", "✅", "퀴즈", "4지선다 10문제"],
         ["practice", "🎤", "발음 연습", "말하면 점수와 피드백"],
+        ["milquiz", "🪖", "군사 퀴즈", "군사 단어·문장 15문제"],
         ["sentence", "🧩", "문장 만들기", `단어 순서 맞추기 ${SENTENCES.length}문장`],
         ["proverb", "📜", "명언 · 속담", "듣고 따라 말하기"],
         ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
@@ -366,6 +367,66 @@
         <div class="row" style="justify-content:space-between;margin-top:14px">
           <button class="btn" data-lesson="${state.lesson - 1}" ${state.lesson === 0 ? "disabled" : ""}>← 이전 강의</button>
           <button class="btn primary" data-lesson="${state.lesson + 1}" ${state.lesson === n - 1 ? "disabled" : ""}>다음 강의 →</button>
+        </div>`;
+    },
+
+    milquiz() {
+      const q = state.mq;
+      const scopes = MIL_SCOPES.map((s) => {
+        const best = getMqBest(s.id);
+        return `<button class="chip ${state.mqScope === s.id ? "active" : ""}" data-mscope="${s.id}">${s.name}${best != null ? ` <small>· 최고 ${best}</small>` : ""}</button>`;
+      }).join("");
+      if (!q || q.lang !== state.lang) {
+        return `
+          <h1>🪖 군사 퀴즈</h1>
+          <p class="sub">군사 단어·코드·문장만 모아 ${MQ_N}문제를 냅니다. 단어 뜻, 단어 고르기, 듣기, 문장 해석, 빈칸 채우기가 섞여 나옵니다.</p>
+          <div class="chips">${scopes}</div>
+          <div class="card">
+            <div class="grid mq-types">
+              ${Object.entries(MQ_TYPES).map(([, t]) => `<div><b>${t.icon} ${t.name}</b><div class="p">${t.desc}</div></div>`).join("")}
+            </div>
+          </div>
+          <div class="row" style="margin-top:14px"><button class="btn primary" data-mq="start">퀴즈 시작</button>
+            <span class="p">범위: ${esc(MIL_SCOPES.find((s) => s.id === state.mqScope).name)}</span></div>`;
+      }
+      if (q.i >= q.items.length) {
+        const wrong = q.items.filter((it) => it.answered !== it.answer);
+        const pct = Math.round((q.score / q.items.length) * 100);
+        return `
+          <div class="card center">
+            <div class="p">🪖 군사 퀴즈 · ${esc(MIL_SCOPES.find((s) => s.id === q.scope).name)}</div>
+            <div class="score">${q.score} / ${q.items.length}</div>
+            <p>${pct === 100 ? "완벽합니다! 🎖️" : pct >= 80 ? "훌륭해요! 👏" : pct >= 50 ? "좋아요, 조금만 더! 💪" : "틀린 문제를 복습해 봐요 📚"}${q.newBest ? " <b>· 최고 기록 갱신!</b>" : ""}</p>
+            <div class="row" style="justify-content:center">
+              <button class="btn primary" data-mq="start">다시 풀기</button>
+              <button class="btn" data-mq="reset">범위 바꾸기</button>
+            </div>
+          </div>
+          ${wrong.length ? `<h2>틀린 문제 복습</h2><div class="card">${wrong.map((it) => `
+            <div class="mq-review"><span class="p">${MQ_TYPES[it.type].icon} ${MQ_TYPES[it.type].name}</span>
+              <div class="row">${speakBtn(it.say)}<div><b>${fmt(it.say)}</b><div class="p">${esc(it.ko)}</div></div></div></div>`).join("")}</div>` : ""}`;
+      }
+      const it = q.items[q.i];
+      const T = MQ_TYPES[it.type];
+      const done = it.answered != null;
+      return `
+        <h1>🪖 군사 퀴즈 <small class="sub">${q.i + 1} / ${q.items.length} · 점수 ${q.score}</small></h1>
+        <div class="progress"><div style="width:${(q.i / q.items.length) * 100}%"></div></div>
+        <div class="card" style="margin-top:16px">
+          <div class="row" style="justify-content:space-between"><span class="mq-tag">${T.icon} ${T.name}</span><span class="p">${esc(T.ask)}</span></div>
+          <div class="q-prompt mq-prompt">${it.prompt}</div>
+          ${it.sub ? `<p class="center p" style="margin-top:-8px">${esc(it.sub)}</p>` : ""}
+          ${it.type === "listen" || it.type === "word2ko" || it.type === "sent2ko" ? `<div class="row" style="justify-content:center;margin:-6px 0 16px">${speakBtn(it.say)}${slowBtn(it.say)}</div>` : ""}
+          <div class="options">
+            ${it.opts.map((o, i) => {
+              let cls = "";
+              if (done) { if (i === it.answer) cls = "correct"; else if (i === it.answered) cls = "wrong"; }
+              return `<button class="option ${cls}" data-mopt="${i}" ${done ? "disabled" : ""}>${it.optTerm ? fmt(o) : esc(o)}</button>`;
+            }).join("")}
+          </div>
+          ${done ? `
+            <div class="mq-explain">${speakBtn(it.say)}<div><b>${fmt(it.say)}</b><div class="p">${esc(it.ko)}</div></div></div>
+            <div class="center" style="margin-top:14px"><button class="btn primary" data-mq="next">${q.i === q.items.length - 1 ? "결과 보기" : "다음 문제 →"}</button></div>` : ""}
         </div>`;
     },
 
@@ -673,6 +734,91 @@
     return `<div class="chips">${chips.map((c) => `<button class="chip ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.icon} ${c.name}</button>`).join("")}</div>`;
   }
 
+  // ---------- 군사 퀴즈 ----------
+  const MQ_N = 15;
+  const MIL_CATS = ["military", "military2", "milcode"];
+  const MIL_SCOPES = [
+    { id: "all", name: "📚 전체" },
+    { id: "military", name: "🪖 기본 군사" },
+    { id: "military2", name: "🎖️ 장비·작전" },
+    { id: "milcode", name: "📻 코드·은어" },
+    { id: "sent", name: "💬 군사 문장" },
+  ];
+  const MQ_TYPES = {
+    word2ko: { icon: "🔤", name: "단어 뜻", ask: "뜻은 무엇일까요?", desc: "단어를 보고 뜻 고르기" },
+    ko2word: { icon: "🎯", name: "단어 고르기", ask: "알맞은 단어는?", desc: "뜻을 보고 단어 고르기" },
+    listen: { icon: "🎧", name: "듣기", ask: "들은 단어를 고르세요", desc: "발음을 듣고 단어 고르기" },
+    sent2ko: { icon: "💬", name: "문장 해석", ask: "알맞은 해석은?", desc: "군사 문장의 뜻 고르기" },
+    cloze: { icon: "✏️", name: "빈칸 채우기", ask: "빈칸에 들어갈 단어는?", desc: "문장 속 빠진 단어 고르기" },
+  };
+  state.mqScope = "all";
+  const mqKey = (scope) => `milquiz-best-${state.lang}-${scope}`;
+  const getMqBest = (scope) => { const v = store.get(mqKey(scope)); return v == null ? null : Number(v); };
+  const sentKo = (s) => (state.lang === "uk" && s.koUk ? s.koUk : s.ko);
+  const lowPlain = (s) => plain(s).toLowerCase();
+
+  // 정답과 겹치지 않는 오답 3개
+  function distract(pool, answer, key) {
+    const seen = new Set([lowPlain(key(answer))]);
+    const out = [];
+    for (const x of shuffle(pool)) {
+      const k = lowPlain(key(x));
+      if (seen.has(k)) continue;
+      seen.add(k); out.push(x);
+      if (out.length === 3) break;
+    }
+    return out;
+  }
+
+  function startMilQuiz() {
+    const scope = state.mqScope;
+    const allMil = allWords().filter((w) => MIL_CATS.includes(w.cat));
+    const words = scope === "sent" ? [] : scope === "all" ? allMil : allMil.filter((w) => w.cat === scope);
+    const sents = scope === "all" || scope === "sent" ? SENTENCES.filter((s) => s.tag === "군사") : [];
+    const types = [];
+    if (words.length) types.push("word2ko", "ko2word", "listen");
+    if (sents.length) types.push("sent2ko", "cloze");
+    const wq = shuffle(words), sq = shuffle(sents);
+    const items = [];
+    for (let k = 0; k < MQ_N; k++) {
+      const type = types[(Math.random() * types.length) | 0];
+      if (type === "sent2ko" || type === "cloze") {
+        const s = sq[k % sq.length];
+        if (type === "sent2ko") {
+          const opts = shuffle([s, ...distract(sents, s, sentKo)]);
+          items.push({ type, prompt: fmt(term(s)), say: term(s), ko: sentKo(s), opts: opts.map(sentKo), answer: opts.indexOf(s), optTerm: false });
+        } else {
+          const toks = tokenize(term(s));
+          const cand = toks.map((t, i) => i).filter((i) => plain(toks[i]).length >= 3);
+          const bi = cand.length ? cand[(Math.random() * cand.length) | 0] : 0;
+          const ans = toks[bi].toLowerCase(); // 대문자로 정답이 드러나지 않도록 모두 소문자
+          const pool = sents.filter((x) => x !== s).flatMap((x) => tokenize(term(x))).map((t) => t.toLowerCase()).filter((t) => plain(t).length >= 3);
+          const opts = shuffle([ans, ...distract(pool, ans, (t) => t)]);
+          const shown = toks.map((t, i) => (i === bi ? `<span class="blank">＿＿＿</span>` : fmt(t))).join(" ");
+          items.push({ type, prompt: shown, sub: sentKo(s), say: term(s), ko: sentKo(s), opts, answer: opts.indexOf(ans), optTerm: true });
+        }
+      } else {
+        const w = wq[k % wq.length];
+        const pool = words.length >= 4 ? words : allMil;
+        if (type === "word2ko") {
+          const opts = shuffle([w, ...distract(pool, w, (x) => x.ko)]);
+          items.push({ type, prompt: fmt(term(w)), say: term(w), ko: w.ko, opts: opts.map((x) => x.ko), answer: opts.indexOf(w), optTerm: false });
+        } else {
+          const opts = shuffle([w, ...distract(pool, w, (x) => term(x))]);
+          items.push({ type, prompt: type === "listen" ? "🎧" : esc(w.ko), say: term(w), ko: w.ko, opts: opts.map(term), answer: opts.indexOf(w), optTerm: true });
+        }
+      }
+    }
+    state.mq = { lang: state.lang, scope, items, i: 0, score: 0 };
+  }
+
+  // 듣기 문제는 화면이 바뀌면 자동으로 들려줌
+  function mqAutoplay() {
+    const q = state.mq;
+    const it = q?.items[q.i];
+    if (state.view === "milquiz" && it && it.type === "listen" && it.answered == null) setTimeout(() => speak(plain(it.say)), 250);
+  }
+
   function startQuiz() {
     const pool = wordsFor(state.cat);
     const everything = allWords();
@@ -706,6 +852,7 @@
     state.view = view;
     location.hash = view;
     render();
+    mqAutoplay();
     window.scrollTo(0, 0);
   }
 
@@ -738,7 +885,7 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],#flash");
+    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
     if (!t) return;
     const d = t.dataset;
 
@@ -812,6 +959,32 @@
     if (d.greset) {
       for (const k of Object.keys(state.gAns)) if (k.startsWith(d.greset + ":")) delete state.gAns[k];
       return render();
+    }
+    if (d.mscope) { state.mqScope = d.mscope; state.mq = null; return render(); }
+    if (d.mq === "start") { startMilQuiz(); render(); window.scrollTo(0, 0); return mqAutoplay(); }
+    if (d.mq === "reset") { state.mq = null; return render(); }
+    if (d.mq === "next") {
+      const q = state.mq;
+      q.i++;
+      if (q.i >= q.items.length) {
+        const best = getMqBest(q.scope);
+        if (best == null || q.score > best) { store.set(mqKey(q.scope), q.score); q.newBest = best != null; }
+      }
+      render();
+      if (q.i >= q.items.length && q.score === q.items.length) FX.success({ big: true, title: "군사 퀴즈 만점! 🎖️", xp: 50 });
+      return mqAutoplay();
+    }
+    if (d.mopt != null) {
+      const it = state.mq.items[state.mq.i];
+      if (it.answered != null) return;
+      it.answered = Number(d.mopt);
+      const ok = it.answered === it.answer;
+      if (ok) state.mq.score++;
+      render();
+      if (ok) FX.success({ el: ".option.correct" });
+      else FX.fail(it.optTerm ? plain(it.opts[it.answer]) : it.opts[it.answer], { el: ".option.wrong" });
+      if (it.type !== "word2ko" && it.type !== "sent2ko") setTimeout(() => speak(plain(it.say)), 500);
+      return;
     }
     if (d.quiz === "start") { startQuiz(); return render(); }
     if (d.quiz === "reset") { state.quiz = null; return render(); }

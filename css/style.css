@@ -226,6 +226,16 @@ td .p { color: var(--muted); font-size: .85rem; }
 .prov-lit { margin-top: 8px; }
 .prov-mean { color: var(--muted); font-size: .93rem; }
 
+/* 군사 퀴즈 */
+.mq-types { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.mq-tag { background: var(--accent-soft); color: var(--accent); font-weight: 800; border-radius: 999px; padding: 4px 12px; font-size: .85rem; }
+.mq-prompt { font-size: 1.7rem; line-height: 1.35; }
+.blank { color: var(--accent); letter-spacing: -2px; }
+.mq-explain { display: flex; gap: 10px; align-items: center; margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--accent-soft); }
+.mq-review { padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.mq-review:last-child { border-bottom: 0; }
+.chip small { opacity: .8; }
+
 /* 정답 효과 (듀오링고 스타일) */
 .xp-badge { font-weight: 800; font-size: .9rem; color: #e0a800; white-space: nowrap; }
 .stress-toggle.sound.on { border-color: var(--good); color: var(--good); }
