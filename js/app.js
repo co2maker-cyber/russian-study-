@@ -51,12 +51,12 @@
   const loadVoices = () => { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; };
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 
-  function speak(text) {
+  function speak(text, rate = 0.85) {
     if (!window.speechSynthesis) return toast("이 브라우저는 음성 합성을 지원하지 않습니다.");
     const code = TTS_LANG[state.lang];
     const u = new SpeechSynthesisUtterance(text.replace(/…/g, ""));
     u.lang = code;
-    u.rate = 0.85;
+    u.rate = rate;
     const v = voices.find((v) => v.lang.replace("_", "-").toLowerCase().startsWith(state.lang));
     if (v) u.voice = v;
     else toast(`이 기기에 ${LANG_NAME[state.lang]} 음성이 없어 발음이 부정확할 수 있습니다.`);
@@ -75,6 +75,7 @@
   }
 
   const speakBtn = (text) => `<button class="speak" data-speak="${esc(plain(text))}" aria-label="발음 듣기">🔊</button>`;
+  const slowBtn = (text) => `<button class="speak" data-speak="${esc(plain(text))}" data-rate="0.55" aria-label="느리게 듣기" title="느리게 듣기">🐢</button>`;
 
   // ---------- 화면 ----------
   const views = {
@@ -88,6 +89,8 @@
         ["cards", "🃏", "플래시카드", "뒤집으며 암기하기"],
         ["quiz", "✅", "퀴즈", "4지선다 10문제"],
         ["practice", "🎤", "발음 연습", "말하면 점수와 피드백"],
+        ["sentence", "🧩", "문장 만들기", `단어 순서 맞추기 ${SENTENCES.length}문장`],
+        ["proverb", "📜", "명언 · 속담", "듣고 따라 말하기"],
         ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
         ["compare", "⚖️", "러↔우 비교", "두 언어의 차이점"],
       ];
@@ -178,6 +181,8 @@
             <button class="known-btn ${known.has(w.id) ? "on" : ""}" data-known="${w.id}">${known.has(w.id) ? "✓ 외움" : "외움 표시"}</button>
             <button class="btn" data-card="shuffle">🔀 섞기</button>
           </div>
+          <div class="row" style="justify-content:center;margin-top:8px">${slowBtn(term(w))}<span class="p">느리게 듣기</span></div>
+          ${micBlock(`w:${w.id}`, term(w), { ko: w.ko, id: w.id, compact: true, prompt: "🎤 눌러서 발음 연습" })}
         </div>`;
     },
 
@@ -231,31 +236,6 @@
       const best = getBest();
       const scores = sp.list.map((x) => best[x.id]).filter((v) => v != null);
       const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-      const r = sp.result;
-      let body = "";
-      if (!SR) {
-        body = `<div class="tip">⚠️ 이 브라우저는 음성 인식을 지원하지 않습니다. <b>Chrome</b>, <b>Edge</b>, <b>Safari</b>에서 열어 주세요. (Firefox는 미지원)</div>`;
-      } else if (sp.phase === "listening") {
-        body = `<div class="center"><button class="mic on" data-mic="stop" aria-label="녹음 중지">🎙️</button><p class="sub">듣고 있어요… 단어를 또박또박 말해 보세요.</p></div>`;
-      } else {
-        body = `<div class="center"><button class="mic" data-mic="start" aria-label="녹음 시작">🎤</button><p class="sub">${r ? "다시 말해 보려면 누르세요" : "마이크를 누르고 말해 보세요"}</p></div>`;
-      }
-      let res = "";
-      if (sp.error) res = `<div class="tip bad">${esc(sp.error)}</div>`;
-      else if (r) {
-        const grade = r.score >= 90 ? ["perfect", "완벽해요! 🎉"] : r.score >= 70 ? ["good", "좋아요! 거의 맞았어요 👍"] : r.score >= 40 ? ["mid", "조금만 더! 💪"] : ["low", "다시 해 볼까요? 🔁"];
-        res = `
-          <div class="result ${grade[0]}">
-            <div class="row" style="justify-content:space-between">
-              <div><div class="score sm">${r.score}점</div><b>${grade[1]}</b></div>
-              <div class="right"><div class="p">인식된 말</div><div class="heard">${esc(r.heard || "(없음)")}</div></div>
-            </div>
-            <div class="p" style="margin-top:12px">글자별 결과 <span class="legend"><span class="ok">맞음</span> <span class="ng">다름·빠짐</span></span></div>
-            <div class="diff">${r.marks.map(([ch, ok]) => ch === " " ? " " : `<span class="${ok ? "ok" : "ng"}">${esc(ch)}</span>`).join("")}</div>
-            ${r.hints.length ? `<ul class="hints">${r.hints.map((h) => `<li>${fmt(h)}</li>`).join("")}</ul>` : ""}
-            ${r.score < 90 && state.stress ? `<p class="p">💡 빨간색 강세 모음을 더 길고 강하게 발음해 보세요.</p>` : ""}
-          </div>`;
-      }
       return `
         <h1>발음 연습</h1>
         <p class="sub">원어민 발음을 듣고 따라 말하면, 음성 인식으로 얼마나 비슷한지 점수와 피드백을 드립니다.</p>
@@ -268,17 +248,81 @@
           <div class="center">
             <div class="term big">${fmt(term(w))}</div>
             <div class="p">${esc(w.ko)} · ${esc(pron(w))}</div>
-            <div style="margin:10px 0">${speakBtn(term(w))} <span class="p">먼저 들어 보세요</span></div>
+            <div class="row" style="justify-content:center;margin:10px 0">${speakBtn(term(w))}${slowBtn(term(w))}<span class="p">먼저 들어 보세요</span></div>
           </div>
-          ${body}
-          ${res}
+          ${micBlock(`w:${w.id}`, term(w), { ko: w.ko, id: w.id })}
           <div class="row" style="justify-content:space-between;margin-top:14px">
             <button class="btn" data-pr="prev" ${sp.i === 0 ? "disabled" : ""}>← 이전</button>
             <button class="btn" data-pr="shuffle">🔀 섞기</button>
             <button class="btn primary" data-pr="next" ${sp.i === sp.list.length - 1 ? "disabled" : ""}>다음 →</button>
           </div>
         </div>
-        <p class="p" style="margin-top:12px">음성 인식은 브라우저(Chrome은 Google 서버)가 처리하며, 짧은 단어는 인식이 불안정할 수 있습니다. 점수는 참고용입니다. 처음 사용할 때 마이크 권한을 허용해 주세요.</p>`;
+        ${micTips()}`;
+    },
+
+    sentence() {
+      const st = ensureSentence();
+      const s = st.list[st.i];
+      const tokens = tokenize(term(s));
+      const ko = state.lang === "uk" && s.koUk ? s.koUk : s.ko;
+      const done = st.checked === true;
+      const tags = ["전체", ...new Set(SENTENCES.map((x) => x.tag))];
+      const slot = st.picked.map((ti, pos) => {
+        let cls = "";
+        if (st.checked === false) cls = st.tiles[ti] === tokens[pos] ? "ok" : "ng";
+        if (done) cls = "ok";
+        return `<button class="tile in ${cls}" data-unpick="${pos}" ${done ? "disabled" : ""}>${fmt(st.tiles[ti])}</button>`;
+      }).join("");
+      const pool = st.tiles.map((tk, ti) => st.picked.includes(ti) ? `<span class="tile ghost">${fmt(tk)}</span>` : `<button class="tile" data-pick="${ti}">${fmt(tk)}</button>`).join("");
+      return `
+        <h1>문장 만들기</h1>
+        <p class="sub">한국어 문장을 보고 단어 카드를 순서대로 눌러 ${LANG_NAME[state.lang]} 문장을 완성하세요. 맞히면 소리 내어 말하기 연습도 할 수 있습니다.</p>
+        <div class="chips">${tags.map((t) => `<button class="chip ${st.tag === t ? "active" : ""}" data-stag="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+        <div class="card sentence">
+          <div class="row" style="justify-content:space-between"><span class="p">${st.i + 1} / ${st.list.length} · ${esc(s.tag)}</span><span class="p">맞힌 문장 ${st.solved.size}개</span></div>
+          <div class="ko-prompt">${esc(ko)}</div>
+          <div class="slot ${st.checked === false ? "wrong" : ""} ${done ? "right" : ""}">${slot || `<span class="p">아래 단어를 순서대로 눌러 주세요</span>`}</div>
+          <div class="pool">${pool}</div>
+          ${st.checked === false ? `<p class="fb bad">빨간 단어의 위치가 틀렸어요. 눌러서 빼고 다시 놓아 보세요.</p>` : ""}
+          ${st.reveal && !done ? `<p class="fb">정답: <b>${fmt(term(s))}</b></p>` : ""}
+          ${done ? `
+            <div class="fb good">정답입니다! 🎉</div>
+            <div class="center"><div class="term">${fmt(term(s))}</div>
+              <div class="row" style="justify-content:center;margin:8px 0">${speakBtn(term(s))}${slowBtn(term(s))}<span class="p">듣고 따라 말해 보세요</span></div></div>
+            ${micBlock(`s:${state.lang}:${st.i}:${s.ru}`, term(s), { compact: true, prompt: "문장 전체를 말해 보세요" })}` : `
+            <div class="row" style="margin-top:12px">
+              <button class="btn primary" data-sent="check" ${st.picked.length !== st.tiles.length ? "disabled" : ""}>정답 확인</button>
+              <button class="btn" data-sent="clear">다시 놓기</button>
+              <button class="btn" data-sent="hint">💡 힌트</button>
+              <button class="btn" data-sent="reveal">정답 보기</button>
+            </div>`}
+          <div class="row" style="justify-content:space-between;margin-top:14px">
+            <button class="btn" data-sent="prev" ${st.i === 0 ? "disabled" : ""}>← 이전</button>
+            <button class="btn primary" data-sent="next" ${st.i === st.list.length - 1 ? "disabled" : ""}>다음 문장 →</button>
+          </div>
+        </div>
+        <p class="p" style="margin-top:12px">러시아어·우크라이나어는 어순이 비교적 자유로워 다른 순서도 맞는 경우가 있지만, 여기서는 가장 자연스러운 기본 어순 하나만 정답으로 처리합니다.</p>`;
+    },
+
+    proverb() {
+      const list = PROVERBS[state.lang];
+      return `
+        <h1>명언 · 속담</h1>
+        <p class="sub">${LANG_NAME[state.lang]}권에서 자주 쓰는 속담과 유명한 말입니다. 듣고 따라 말하며 외워 보세요.</p>
+        <div class="prov-list">
+          ${list.map((p, i) => `
+            <article class="card prov">
+              <div class="prov-text">${fmt(p.text)}</div>
+              ${p.by ? `<div class="p">— ${fmt(p.by)}</div>` : ""}
+              <div class="prov-lit">직역: ${esc(p.lit)}</div>
+              <div class="prov-mean">뜻: ${esc(p.mean)}</div>
+              <div class="row" style="margin-top:10px">
+                ${speakBtn(p.text)}${slowBtn(p.text)}
+                <button class="btn sm" data-prov="${i}">${state.provOpen === i ? "닫기" : "🎤 따라 말하기"}</button>
+              </div>
+              ${state.provOpen === i ? micBlock(`p:${state.lang}:${i}`, p.text, { compact: true, prompt: "문장 전체를 말해 보세요" }) : ""}
+            </article>`).join("")}
+        </div>`;
     },
 
     grammar() {
@@ -355,8 +399,7 @@
   function ensurePractice() {
     const sp = state.practice;
     if (!sp || sp.lang !== state.lang || sp.cat !== state.cat) {
-      stopRec();
-      state.practice = { lang: state.lang, cat: state.cat, list: wordsFor(state.cat), i: 0, phase: "idle", result: null, error: null };
+      state.practice = { lang: state.lang, cat: state.cat, list: wordsFor(state.cat), i: 0 };
     }
     return state.practice;
   }
@@ -365,7 +408,29 @@
   const norm = (s) => plain(s).toLowerCase().replace(/ё/g, "е").replace(/['’ʼ`]/g, "")
     .replace(/[^0-9a-zа-яіїєґ\s-]/g, " ").replace(/-/g, " ").replace(/\s+/g, " ").trim();
 
-  // 편집 거리 + 목표 글자별 일치 여부
+  // 소리 기준 비교용 키: 인식기가 철자를 다르게 적어도 소리가 같으면 같은 키가 되도록
+  // (모음 약화, 어말 무성화, 연음·경음 부호, 같은 소리 겹침 등을 무시)
+  const PHON = {
+    ru: { а: "a", о: "a", я: "a", ё: "a", е: "i", э: "i", и: "i", ы: "i", й: "i", у: "u", ю: "u",
+          б: "p", п: "p", в: "f", ф: "f", г: "k", к: "k", д: "t", т: "t", ж: "s", ш: "s", щ: "s", з: "s", с: "s",
+          ь: "", ъ: "", " ": "" },
+    uk: { а: "a", я: "a", о: "o", е: "i", є: "i", и: "i", і: "i", ї: "i", й: "i", у: "u", ю: "u",
+          б: "p", п: "p", в: "f", ф: "f", г: "h", ґ: "k", к: "k", х: "h", д: "t", т: "t", ж: "s", ш: "s", щ: "s", з: "s", с: "s",
+          ь: "", " ": "" },
+  };
+  // 문자열 → [키 문자열, 키 위치 → 원래 글자 위치]
+  function phonKey(s) {
+    const map = PHON[state.lang];
+    let key = "", idx = [];
+    [...s].forEach((ch, i) => {
+      const k = ch in map ? map[ch] : ch;
+      if (!k || key.endsWith(k)) return; // 무시하거나 같은 소리가 겹치면 건너뜀
+      key += k; idx.push(i);
+    });
+    return [key, idx];
+  }
+
+  // 편집 거리 + a의 글자별 일치 여부
   function align(a, b) {
     const m = a.length, n = b.length;
     const d = Array.from({ length: m + 1 }, (_, i) => { const r = new Array(n + 1).fill(0); r[0] = i; return r; });
@@ -390,6 +455,7 @@
       л: "Л: 혀끝을 윗니 뒤에 대고 굵게 'ㄹ'", в: "В: 윗니를 아랫입술에 대는 v 소리", ф: "Ф: 윗니를 아랫입술에 대는 f 소리",
       о: "О: 강세가 없으면 '아'처럼 약하게", ь: "Ь: 앞 자음을 '이' 입모양으로 부드럽게", е: "Е: 앞 자음과 붙여 '예'처럼", и: "И: 분명한 '이'",
       я: "Я: '야' — 앞 자음을 부드럽게", ю: "Ю: '유'", з: "З: 영어 z처럼 목을 울려서", ч: "Ч: 부드러운 'ㅊ'",
+      м: "М: 입술을 확실히 다물었다 떼기", н: "Н: 혀끝을 윗니 뒤에", к: "К: 숨을 세게 내쉬지 않는 'ㄲ'에 가깝게", т: "Т: 숨을 세게 내쉬지 않는 'ㄸ'에 가깝게", п: "П: 숨을 세게 내쉬지 않는 'ㅃ'에 가깝게",
     },
     uk: {
       г: "Г: 목을 울리는 'ㅎ' — 러시아어처럼 'ㄱ'으로 하지 않기", и: "И: '이'보다 입을 조금 벌린 '으이'", і: "І: 분명한 '이'", ї: "Ї: '이이'처럼 두 소리",
@@ -397,20 +463,47 @@
       р: "Р: 혀끝을 떨어 굴리는 소리", х: "Х: 목 안쪽에서 긁듯이 내는 'ㅎ'", щ: "Щ: '시'+'치' 두 소리", ж: "Ж: 혀를 뒤로 당긴 'ㅈ'에 목 울림",
       ш: "Ш: 혀를 뒤로 당긴 굵은 '시'", ц: "Ц: 짧고 날카로운 'ㅉ'", л: "Л: 혀끝을 윗니 뒤에 대고 'ㄹ'", ч: "Ч: 단단한 'ㅊ'", ь: "Ь: 앞 자음을 부드럽게",
       я: "Я: '야'", ю: "Ю: '유'", з: "З: 영어 z처럼 목을 울려서",
+      м: "М: 입술을 확실히 다물었다 떼기", н: "Н: 혀끝을 윗니 뒤에", к: "К: 숨을 세게 내쉬지 않는 'ㄲ'에 가깝게", т: "Т: 숨을 세게 내쉬지 않는 'ㄸ'에 가깝게", п: "П: 숨을 세게 내쉬지 않는 'ㅃ'에 가깝게",
     },
   };
 
-  function evaluate(w, alts) {
-    const target = norm(term(w));
-    let best = null;
+  // 후보 문장 하나 채점: 글자 그대로 비교 + 소리 기준 비교 중 높은 쪽
+  function scoreOne(target, tKey, tIdx, heard) {
+    const raw = align(target, heard);
+    const rawScore = 1 - raw.dist / Math.max(target.length, heard.length, 1);
+    const [hKey] = phonKey(heard);
+    const ph = align(tKey, hKey);
+    const phScore = 1 - ph.dist / Math.max(tKey.length, hKey.length, 1);
+    // 소리 기준 결과를 원래 글자 위치로 되돌림 (무시한 글자는 맞음 처리)
+    const ok = [...target].map(() => true);
+    tIdx.forEach((ti, k) => { ok[ti] = ph.ok[k]; });
+    // 같은 소리 묶음에 속한 글자는 대표 글자 결과를 따름
+    let last = true;
+    [...target].forEach((ch, i) => { if (tIdx.includes(i)) last = ok[i]; else if (PHON[state.lang][ch] !== "" && ch !== " ") ok[i] = last; });
+    return phScore >= rawScore ? { score: phScore, ok } : { score: rawScore, ok: raw.ok.map((v, i) => v || target[i] === " ") };
+  }
+
+  function evaluate(text, ko, alts) {
+    const target = norm(text);
+    const [tKey, tIdx] = phonKey(target);
+    const tWords = target.split(" ").length;
+    let best = { score: -1 };
     for (const raw of alts) {
       const h = norm(raw);
+      if (!h) continue;
       // 숫자로 인식된 경우 (예: "5")
-      if (/^\d+$/.test(h) && h === norm(w.ko)) { best = { heard: raw, dist: 0, ok: [...target].map(() => true) }; break; }
-      const a = align(target, h);
-      if (!best || a.dist < best.dist) best = { heard: raw, ...a };
+      if (ko && /\d/.test(h) && h.split(" ").includes(norm(ko))) { best = { score: 1, ok: [...target].map(() => true), heard: raw }; break; }
+      // 인식기가 앞뒤에 다른 말을 붙였을 수 있으므로 연속된 단어 구간도 모두 비교
+      const hw = h.split(" ");
+      for (let a = 0; a < hw.length; a++) {
+        for (let b = a + 1; b <= Math.min(hw.length, a + tWords + 2); b++) {
+          const r = scoreOne(target, tKey, tIdx, hw.slice(a, b).join(" "));
+          if (r.score > best.score) best = { ...r, heard: raw };
+        }
+      }
     }
-    const score = Math.max(0, Math.round((1 - best.dist / Math.max(target.length, norm(best.heard).length, 1)) * 100));
+    if (best.score < 0) return null;
+    const score = Math.max(0, Math.round(best.score * 100));
     const marks = [...target].map((ch, i) => [ch, ch === " " || best.ok[i]]);
     const hints = [];
     if (score < 100) {
@@ -420,56 +513,155 @@
         if (hints.length >= 3) break;
       }
     }
-    return { score, heard: best.heard, marks, hints };
+    const others = [...new Set(alts.map((a) => a.trim()))].filter((a) => a && a !== best.heard.trim()).slice(0, 3);
+    return { score, heard: best.heard, marks, hints, others };
   }
 
-  let rec = null;
+  // ---------- 마이크 UI (발음 연습·플래시카드·문장·명언 공용) ----------
+  const micTargets = {};
+  const recState = { key: null, phase: "idle", result: null, error: null, live: "" };
+  let rec = null, silenceTimer = null, capTimer = null;
+
+  function micTips() {
+    return `<details class="mic-tips"><summary>인식이 잘 안 될 때</summary><ul>
+      <li>🔴 <b>"지금 말하세요"가 뜬 뒤</b>에 말을 시작하세요. 너무 빨리 말하면 첫 소리가 잘립니다.</li>
+      <li>마이크에 가까이, 조용한 곳에서 평소 속도로 또박또박 말하세요. 너무 천천히 끊어 말하면 오히려 인식이 떨어집니다.</li>
+      <li>짧은 단어(да, нет 등)는 인식이 어렵습니다. 같은 단어를 두 번 말해도 됩니다.</li>
+      <li>점수는 <b>소리 기준</b>으로 매깁니다. 인식기가 철자를 다르게 적어도(예: 모음 약화, 끝소리 무성화) 소리가 같으면 맞게 처리합니다.</li>
+      <li>Chrome·Edge(PC, Android) 또는 Safari(iPhone)를 권장합니다. 음성은 브라우저 회사 서버에서 인식됩니다.</li>
+    </ul></details>`;
+  }
+
+  function resultHTML() {
+    const s = recState;
+    if (s.error) return `<div class="tip bad">${esc(s.error)}</div>`;
+    const r = s.result;
+    if (!r) return "";
+    const grade = r.score >= 90 ? ["perfect", "완벽해요! 🎉"] : r.score >= 70 ? ["good", "좋아요! 거의 맞았어요 👍"] : r.score >= 40 ? ["mid", "조금만 더! 💪"] : ["low", "다시 해 볼까요? 🔁"];
+    return `
+      <div class="result ${grade[0]}">
+        <div class="row" style="justify-content:space-between">
+          <div><div class="score sm">${r.score}점</div><b>${grade[1]}</b></div>
+          <div class="right"><div class="p">인식된 말</div><div class="heard">${esc(r.heard)}</div>
+            ${r.others.length ? `<div class="p">다른 후보: ${r.others.map(esc).join(" · ")}</div>` : ""}</div>
+        </div>
+        <div class="p" style="margin-top:12px">글자별 결과 <span class="legend"><span class="ok">맞음</span> <span class="ng">다름·빠짐</span></span></div>
+        <div class="diff">${r.marks.map(([ch, ok]) => ch === " " ? " " : `<span class="${ok ? "ok" : "ng"}">${esc(ch)}</span>`).join("")}</div>
+        ${r.hints.length ? `<ul class="hints">${r.hints.map((h) => `<li>${fmt(h)}</li>`).join("")}</ul>` : ""}
+        ${r.score < 90 ? `<p class="p">💡 ${state.stress ? "빨간색 강세 모음을 더 길고 강하게, " : ""}🐢 느린 발음을 들어 보고 다시 말해 보세요.${r.score < 60 ? " 발음이 맞는데 점수가 낮다면 인식기 문제일 수 있어요. 한 번 더 시도해 보세요." : ""}</p>` : ""}
+      </div>`;
+  }
+
+  function micBlock(key, text, opt = {}) {
+    micTargets[key] = { text, ko: opt.ko, id: opt.id };
+    if (!SR) return `<div class="tip">⚠️ 이 브라우저는 음성 인식을 지원하지 않습니다. <b>Chrome</b>, <b>Edge</b>, <b>Safari</b>에서 열어 주세요. (Firefox 미지원)</div>`;
+    const mine = recState.key === key;
+    const busy = mine && recState.phase !== "idle";
+    const status = !mine ? (opt.prompt || "마이크를 누르고 말해 보세요")
+      : recState.phase === "starting" ? "마이크 준비 중… 잠시만 기다리세요"
+      : recState.phase === "listening" ? "🔴 지금 말하세요!"
+      : recState.result ? "다시 말해 보려면 누르세요" : (opt.prompt || "마이크를 누르고 말해 보세요");
+    return `
+      <div class="micbox ${opt.compact ? "compact" : ""}">
+        <div class="center">
+          <button class="mic ${busy ? "on" : ""} ${recState.phase === "starting" && mine ? "wait" : ""} ${opt.compact ? "sm" : ""}" data-mic="${busy ? "stop" : "start"}" data-key="${esc(key)}" aria-label="${busy ? "녹음 끝내기" : "녹음 시작"}">${busy ? "⏹" : "🎤"}</button>
+          <p class="sub mic-status">${status}</p>
+          ${busy ? `<p class="live">${esc(recState.live)}</p>` : ""}
+        </div>
+        ${mine && !busy ? resultHTML() : ""}
+      </div>`;
+  }
+
+  function clearTimers() { clearTimeout(silenceTimer); clearTimeout(capTimer); }
   function stopRec() {
-    if (rec) { try { rec.abort(); } catch {} rec = null; }
-    if (state.practice) state.practice.phase = "idle";
+    clearTimers();
+    if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} }
+    recState.phase = "idle";
   }
+  function resetRec() { stopRec(); recState.key = null; recState.result = null; recState.error = null; recState.live = ""; }
 
-  function startRec() {
-    const sp = state.practice;
-    const w = sp.list[sp.i];
-    speechSynthesis?.cancel();
-    stopRec();
-    sp.result = null; sp.error = null; sp.phase = "listening";
+  const REC_ERRORS = {
+    "not-allowed": "마이크 권한이 거부되었습니다. 주소창의 자물쇠 아이콘에서 마이크를 허용해 주세요. (claude.ai 미리보기 안에서는 마이크를 쓸 수 없으니 GitHub Pages 주소에서 이용하세요.)",
+    "service-not-allowed": "이 환경에서는 음성 인식을 쓸 수 없습니다. GitHub Pages 주소를 Chrome에서 열어 주세요.",
+    "no-speech": "소리가 들리지 않았어요. 🔴 표시가 뜬 뒤 마이크 가까이에서 다시 말해 보세요.",
+    "audio-capture": "마이크를 찾을 수 없습니다. 마이크 연결을 확인해 주세요.",
+    "network": "음성 인식 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
+    "aborted": null,
+  };
+
+  function startRec(key) {
+    const tg = micTargets[key];
+    if (!tg) return;
+    window.speechSynthesis?.cancel();
+    resetRec();
+    Object.assign(recState, { key, phase: "starting" });
     render();
+    const isPhrase = norm(tg.text).includes(" ");
     const r = new SR();
     rec = r;
     r.lang = TTS_LANG[state.lang];
-    r.interimResults = false;
-    r.continuous = false;
+    r.interimResults = true;      // 중간 결과도 후보로 모아 정확도를 높임
+    r.continuous = isPhrase;      // 문장은 중간에 쉬어도 끊기지 않도록
     r.maxAlternatives = 5;
-    let got = false;
+    const cands = [];
+    const add = (t) => { t = (t || "").trim(); if (t && !cands.includes(t)) cands.push(t); };
+    const setLive = (t) => { recState.live = t; const el = app.querySelector(".micbox .live"); if (el) el.textContent = t; };
+
+    r.onaudiostart = () => {
+      if (rec !== r) return;
+      recState.phase = "listening"; render();
+      capTimer = setTimeout(() => { try { r.stop(); } catch {} }, isPhrase ? 15000 : 7000);
+    };
     r.onresult = (e) => {
-      const alts = [];
-      for (const res of e.results) for (let k = 0; k < res.length; k++) if (res[k].transcript?.trim()) alts.push(res[k].transcript);
-      if (!alts.length) return;
-      got = true;
-      sp.result = evaluate(w, alts);
-      setBest(w.id, sp.result.score);
+      let finals = "", interim = "";
+      for (let i = 0; i < e.results.length; i++) {
+        const res = e.results[i];
+        for (let k = 0; k < res.length; k++) add(res[k].transcript);
+        if (res.isFinal) finals += " " + res[0].transcript; else interim += " " + res[0].transcript;
+      }
+      add(finals); add((finals + interim));
+      setLive((finals + interim).trim());
+      // 문장 모드: 말이 끝나고 1.2초 조용하면 자동 종료
+      if (isPhrase) { clearTimeout(silenceTimer); silenceTimer = setTimeout(() => { try { r.stop(); } catch {} }, 1200); }
     };
-    r.onerror = (e) => {
-      sp.error = {
-        "not-allowed": "마이크 권한이 거부되었습니다. 주소창의 자물쇠 아이콘에서 마이크를 허용해 주세요. (claude.ai 미리보기 안에서는 마이크를 쓸 수 없으니 GitHub Pages 주소에서 이용하세요.)",
-        "service-not-allowed": "이 환경에서는 음성 인식을 쓸 수 없습니다. GitHub Pages 주소를 Chrome에서 열어 주세요.",
-        "no-speech": "소리가 들리지 않았어요. 마이크 가까이에서 다시 말해 보세요.",
-        "audio-capture": "마이크를 찾을 수 없습니다. 마이크 연결을 확인해 주세요.",
-        "network": "음성 인식 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
-        "language-not-supported": `이 브라우저는 ${LANG_NAME[state.lang]} 음성 인식을 지원하지 않습니다.`,
-        "aborted": null,
-      }[e.error] ?? `음성 인식 오류: ${e.error}`;
-    };
+    r.onerror = (e) => { if (rec === r) recState.error = e.error in REC_ERRORS ? REC_ERRORS[e.error] : `음성 인식 오류: ${e.error}`; };
     r.onend = () => {
       if (rec !== r) return;
-      rec = null;
-      if (!got && !sp.error) sp.error = "말소리를 인식하지 못했어요. 다시 시도해 보세요.";
-      sp.phase = "idle";
-      if (state.view === "practice") render();
+      rec = null; clearTimers();
+      if (cands.length) {
+        recState.error = null;
+        recState.result = evaluate(tg.text, tg.ko, cands);
+        if (recState.result && tg.id) setBest(tg.id, recState.result.score);
+      } else if (!recState.error) recState.error = "말소리를 인식하지 못했어요. 🔴 표시가 뜬 뒤 다시 말해 보세요.";
+      recState.phase = "idle"; recState.live = "";
+      render();
     };
-    try { r.start(); } catch (err) { sp.error = "음성 인식을 시작하지 못했습니다."; sp.phase = "idle"; rec = null; render(); }
+    try { r.start(); } catch { rec = null; recState.phase = "idle"; recState.error = "음성 인식을 시작하지 못했습니다."; render(); }
+  }
+
+  // ---------- 문장 만들기 ----------
+  const tokenize = (s) => s.replace(/[.,!?—«»]/g, " ").split(/\s+/).filter(Boolean);
+  function ensureSentence() {
+    const st = state.sent;
+    if (!st || st.lang !== state.lang) {
+      state.sent = { lang: state.lang, tag: st?.tag || "전체", list: SENTENCES, i: 0, solved: st?.solved || new Set() };
+      filterSentences(state.sent.tag);
+    }
+    return state.sent;
+  }
+  function filterSentences(tag) {
+    const st = state.sent;
+    st.tag = tag;
+    st.list = tag === "전체" ? SENTENCES : SENTENCES.filter((x) => x.tag === tag);
+    st.i = 0;
+    newPuzzle();
+  }
+  function newPuzzle() {
+    const st = state.sent;
+    const tokens = tokenize(term(st.list[st.i]));
+    let order = shuffle(tokens);
+    for (let k = 0; k < 5 && tokens.length > 1 && order.join(" ") === tokens.join(" "); k++) order = shuffle(tokens);
+    Object.assign(st, { tiles: order, picked: [], checked: null, reveal: false });
   }
 
   function catChips() {
@@ -493,7 +685,7 @@
 
   // ---------- 렌더 & 이벤트 ----------
   function render() {
-    if (state.view !== "practice" && rec) stopRec();
+    for (const k in micTargets) delete micTargets[k];
     document.body.dataset.lang = state.lang;
     const sb = document.getElementById("stress-toggle");
     sb.classList.toggle("on", state.stress);
@@ -502,6 +694,8 @@
     document.querySelectorAll(".lang-switch button").forEach((b) => b.classList.toggle("active", b.dataset.lang === state.lang));
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
     app.innerHTML = views[state.view]();
+    // 화면이 바뀌어 녹음 대상이 사라지면 녹음을 정리
+    if (recState.key && !micTargets[recState.key]) { resetRec(); }
   }
 
   function go(view) {
@@ -521,6 +715,8 @@
     const b = e.target.closest("button[data-lang]");
     if (!b) return;
     state.lang = b.dataset.lang;
+    resetRec();
+    state.provOpen = null;
     store.set("lang", state.lang);
     state.quiz = null;
     render();
@@ -532,23 +728,50 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],#flash");
+    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],#flash");
     if (!t) return;
     const d = t.dataset;
 
-    if (d.speak != null) { e.stopPropagation(); return speak(d.speak); }
+    if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
     if (d.say) return speak(d.say);
-    if (d.mic === "start") return startRec();
-    if (d.mic === "stop") { rec?.stop(); return; }
+    if (d.mic === "start") return startRec(d.key);
+    if (d.mic === "stop") { clearTimers(); try { rec?.stop(); } catch {} return; }
     if (d.pr) {
       const sp = state.practice;
-      stopRec();
       if (d.pr === "next" && sp.i < sp.list.length - 1) sp.i++;
       if (d.pr === "prev" && sp.i > 0) sp.i--;
       if (d.pr === "shuffle") { sp.list = shuffle(sp.list); sp.i = 0; }
-      sp.result = null; sp.error = null; sp.phase = "idle";
+      resetRec();
       return render();
     }
+    if (d.pick != null || d.unpick != null || d.sent) {
+      const st = state.sent;
+      const tokens = tokenize(term(st.list[st.i]));
+      if (d.pick != null) { st.picked.push(Number(d.pick)); st.checked = null; }
+      if (d.unpick != null) { st.picked.splice(Number(d.unpick), 1); st.checked = null; }
+      if (d.sent === "clear") { st.picked = []; st.checked = null; }
+      if (d.sent === "check") {
+        st.checked = st.picked.map((ti) => st.tiles[ti]).join(" ") === tokens.join(" ");
+        if (st.checked) { st.solved.add(`${state.lang}:${st.list[st.i].ru}`); speak(plain(term(st.list[st.i]))); }
+      }
+      if (d.sent === "hint") {
+        // 앞에서부터 맞는 부분까지 남기고 다음 단어 하나를 채움
+        let k = 0;
+        while (k < st.picked.length && st.tiles[st.picked[k]] === tokens[k]) k++;
+        st.picked = st.picked.slice(0, k);
+        if (k < tokens.length) {
+          const ti = st.tiles.findIndex((tk, idx) => tk === tokens[k] && !st.picked.includes(idx));
+          if (ti >= 0) st.picked.push(ti);
+        }
+        st.checked = null;
+      }
+      if (d.sent === "reveal") st.reveal = true;
+      if (d.sent === "next" && st.i < st.list.length - 1) { st.i++; newPuzzle(); }
+      if (d.sent === "prev" && st.i > 0) { st.i--; newPuzzle(); }
+      return render();
+    }
+    if (d.stag) { filterSentences(d.stag); return render(); }
+    if (d.prov != null) { const i = Number(d.prov); state.provOpen = state.provOpen === i ? null : i; return render(); }
     if (d.go) return go(d.go);
     if (d.cat) { state.cat = d.cat; if (state.view === "quiz") state.quiz = null; return render(); }
     if (d.known) { toggleKnown(d.known); return render(); }

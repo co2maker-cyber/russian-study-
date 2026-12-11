@@ -187,6 +187,45 @@ td .p { color: var(--muted); font-size: .85rem; }
 .hints { margin: 6px 0; padding-left: 20px; font-size: .92rem; }
 .tip.bad { background: rgba(214,69,69,.12); }
 
+/* 공용 마이크 */
+.micbox { margin-top: 10px; }
+.mic.sm { width: 64px; height: 64px; font-size: 1.6rem; }
+.mic.wait { background: #e0a800; animation: none; }
+.live { min-height: 1.4em; font-weight: 700; font-size: 1.1rem; margin: 0; color: var(--accent); }
+.mic-tips { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.mic-tips summary { cursor: pointer; font-weight: 700; }
+.mic-tips li { margin: 4px 0; font-size: .92rem; }
+.btn.sm { padding: 6px 12px; font-size: .9rem; }
+
+/* 문장 만들기 */
+.ko-prompt { font-size: 1.35rem; font-weight: 800; text-align: center; margin: 14px 0; }
+.slot {
+  min-height: 64px; border: 2px dashed var(--line); border-radius: 12px; padding: 10px;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
+}
+.slot.wrong { border-color: var(--bad); }
+.slot.right { border-color: var(--good); border-style: solid; }
+.pool { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
+.tile {
+  border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 14px;
+  font-size: 1.1rem; font-weight: 700; min-height: 44px;
+}
+.tile:not(:disabled):hover { border-color: var(--accent); }
+.tile.in { background: var(--accent-soft); }
+.tile.ok { border-color: var(--good); color: var(--good); }
+.tile.ng { border-color: var(--bad); color: var(--bad); }
+.tile.ghost { opacity: .25; border-style: dashed; display: inline-flex; align-items: center; }
+.fb { margin: 12px 0 0; font-size: .95rem; }
+.fb.bad { color: var(--bad); }
+.fb.good { color: var(--good); font-weight: 800; font-size: 1.1rem; text-align: center; }
+.sentence .term { font-size: 1.5rem; font-weight: 800; margin-top: 8px; }
+
+/* 명언 · 속담 */
+.prov-list { display: grid; gap: 12px; }
+.prov-text { font-size: 1.3rem; font-weight: 800; line-height: 1.4; }
+.prov-lit { margin-top: 8px; }
+.prov-mean { color: var(--muted); font-size: .93rem; }
+
 footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24px 16px; }
 .toast {
   position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
