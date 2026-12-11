@@ -5,6 +5,7 @@
 
   const state = {
     lang: localStorage.getItem("lang") || "ru",
+    stress: localStorage.getItem("stress") !== "off",
     view: "home",
     cat: "all",
     cards: null,
@@ -25,6 +26,17 @@
   const allWords = () => CATEGORIES.flatMap((c) => c.words.map((w, i) => ({ ...w, id: `${c.id}:${i}`, cat: c.id })));
   const wordsFor = (cat) => (cat === "all" ? allWords() : allWords().filter((w) => w.cat === cat));
   const term = (w) => w[state.lang];
+
+  // ---------- 강세 ----------
+  // 데이터에는 강세 모음 뒤에 결합 악센트(U+0301)가 들어 있다. Ё는 항상 강세라 표시하지 않는다.
+  const ACUTE = "\u0301";
+  const plain = (s) => String(s).replace(/\u0301/g, "");
+  function fmt(s) {
+    if (!state.stress) return esc(plain(s));
+    return esc(s)
+      .replace(/([а-яёіїєґ])\u0301/gi, '<span class="stress">$1' + ACUTE + "</span>")
+      .replace(/([ёЁ])/g, '<span class="stress">$1</span>');
+  }
   const pron = (w) => w[state.lang + "P"];
 
   // ---------- 음성 ----------
@@ -55,7 +67,7 @@
     toastTimer = setTimeout(() => t.remove(), 2500);
   }
 
-  const speakBtn = (text) => `<button class="speak" data-speak="${esc(text)}" aria-label="발음 듣기">🔊</button>`;
+  const speakBtn = (text) => `<button class="speak" data-speak="${esc(plain(text))}" aria-label="발음 듣기">🔊</button>`;
 
   // ---------- 화면 ----------
   const views = {
@@ -104,7 +116,7 @@
               <div class="big">${esc(a.l)}</div>
               <div class="pron">${esc(a.p)}</div>
               <div class="note">${esc(a.note)}</div>
-              <div class="ex">${esc(a.ex)} · ${esc(a.exKo)}</div>
+              <div class="ex">${fmt(a.ex)} · ${esc(a.exKo)}</div>
             </div>`).join("")}
         </div>`;
     },
@@ -114,7 +126,7 @@
       const list = wordsFor(state.cat);
       return `
         <h1>단어장</h1>
-        <p class="sub">'외움'을 표시하면 진도에 반영됩니다.</p>
+        <p class="sub">'외움'을 표시하면 진도에 반영됩니다. ${state.stress ? "<span class=\"stress\">강조된 모음</span>에 강세가 있습니다. 한 음절 단어는 표시하지 않습니다." : ""}</p>
         ${catChips()}
         <table>
           <thead><tr><th>뜻</th><th>${LANG_NAME[state.lang]}</th><th>듣기</th><th></th></tr></thead>
@@ -122,7 +134,7 @@
             ${list.map((w) => `
               <tr>
                 <td>${esc(w.ko)}</td>
-                <td class="word">${esc(term(w))}<div class="p" style="font-weight:400">${esc(pron(w))}</div></td>
+                <td class="word">${fmt(term(w))}<div class="p" style="font-weight:400">${esc(pron(w))}</div></td>
                 <td>${speakBtn(term(w))}</td>
                 <td><button class="known-btn ${known.has(w.id) ? "on" : ""}" data-known="${w.id}">${known.has(w.id) ? "✓ 외움" : "외움"}</button></td>
               </tr>`).join("")}
@@ -143,7 +155,7 @@
         ${catChips()}
         <div class="flash-wrap">
           <div class="flash ${c.flipped ? "flipped" : ""}" id="flash">
-            <div class="face front"><div class="term">${esc(term(w))}</div><div class="hint">눌러서 뜻 보기</div></div>
+            <div class="face front"><div class="term">${fmt(term(w))}</div><div class="hint">눌러서 뜻 보기</div></div>
             <div class="face back"><div class="term" style="font-size:1.6rem">${esc(w.ko)}</div><div>${esc(pron(w))}</div></div>
           </div>
           <div class="row" style="justify-content:space-between;margin-top:14px">
@@ -179,7 +191,7 @@
               <button class="btn" data-quiz="reset">범위 바꾸기</button>
             </div>
           </div>
-          ${wrong.length ? `<h2>틀린 문제</h2><table><tbody>${wrong.map((it) => `<tr><td class="word">${esc(term(it.w))}</td><td>${esc(it.w.ko)}</td><td>${speakBtn(term(it.w))}</td></tr>`).join("")}</tbody></table>` : ""}`;
+          ${wrong.length ? `<h2>틀린 문제</h2><table><tbody>${wrong.map((it) => `<tr><td class="word">${fmt(term(it.w))}</td><td>${esc(it.w.ko)}</td><td>${speakBtn(term(it.w))}</td></tr>`).join("")}</tbody></table>` : ""}`;
       }
       const it = q.items[q.i];
       return `
@@ -187,7 +199,7 @@
         <div class="progress"><div style="width:${(q.i / q.items.length) * 100}%"></div></div>
         <div class="card" style="margin-top:16px">
           <p class="sub center" style="margin:0">${it.dir === "toKo" ? "뜻은 무엇일까요?" : `${LANG_NAME[state.lang]}로 무엇일까요?`}</p>
-          <div class="q-prompt">${esc(it.dir === "toKo" ? term(it.w) : it.w.ko)}</div>
+          <div class="q-prompt">${it.dir === "toKo" ? fmt(term(it.w)) : esc(it.w.ko)}</div>
           ${it.dir === "toKo" ? `<div class="center" style="margin:-10px 0 16px">${speakBtn(term(it.w))}</div>` : ""}
           <div class="options">
             ${it.opts.map((o, i) => {
@@ -196,7 +208,7 @@
                 if (o.id === it.w.id) cls = "correct";
                 else if (i === it.answered) cls = "wrong";
               }
-              return `<button class="option ${cls}" data-opt="${i}" ${it.answered != null ? "disabled" : ""}>${esc(it.dir === "toKo" ? o.ko : term(o))}</button>`;
+              return `<button class="option ${cls}" data-opt="${i}" ${it.answered != null ? "disabled" : ""}>${it.dir === "toKo" ? esc(o.ko) : fmt(term(o))}</button>`;
             }).join("")}
           </div>
           ${it.answered != null ? `<div class="center" style="margin-top:16px"><button class="btn primary" data-quiz="next">${q.i === q.items.length - 1 ? "결과 보기" : "다음 문제 →"}</button></div>` : ""}
@@ -209,16 +221,16 @@
         <h1>러시아어 ↔ 우크라이나어 비교</h1>
         <p class="sub">두 언어는 같은 키릴 문자를 쓰지만 철자·발음·어휘가 꽤 다릅니다.</p>
         <div class="grid">
-          ${DIFFERENCES.map((d) => `<div class="card diff-card"><h3>${esc(d.title)}</h3><p>${esc(d.body)}</p></div>`).join("")}
+          ${DIFFERENCES.map((d) => `<div class="card diff-card"><h3>${esc(d.title)}</h3><p>${fmt(d.body)}</p></div>`).join("")}
         </div>
         <h2>단어 비교표 <small class="sub">(파란색 = 형태가 다른 단어)</small></h2>
         <table class="cmp">
           <thead><tr><th>뜻</th><th>러시아어</th><th>우크라이나어</th></tr></thead>
           <tbody>
             ${list.map((w) => {
-              const same = w.ru.toLowerCase() === w.uk.toLowerCase();
+              const same = plain(w.ru).toLowerCase() === plain(w.uk).toLowerCase();
               const cls = same ? "same" : "diff";
-              return `<tr><td>${esc(w.ko)}</td><td class="${cls}">${esc(w.ru)}</td><td class="${cls}">${esc(w.uk)}</td></tr>`;
+              return `<tr><td>${esc(w.ko)}</td><td class="${cls}">${fmt(w.ru)}</td><td class="${cls}">${fmt(w.uk)}</td></tr>`;
             }).join("")}
           </tbody>
         </table>`;
@@ -247,6 +259,9 @@
   // ---------- 렌더 & 이벤트 ----------
   function render() {
     document.body.dataset.lang = state.lang;
+    const sb = document.getElementById("stress-toggle");
+    sb.classList.toggle("on", state.stress);
+    sb.setAttribute("aria-pressed", state.stress);
     document.documentElement.lang = "ko";
     document.querySelectorAll(".lang-switch button").forEach((b) => b.classList.toggle("active", b.dataset.lang === state.lang));
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
@@ -259,6 +274,12 @@
     render();
     window.scrollTo(0, 0);
   }
+
+  document.getElementById("stress-toggle").addEventListener("click", () => {
+    state.stress = !state.stress;
+    localStorage.setItem("stress", state.stress ? "on" : "off");
+    render();
+  });
 
   document.querySelector(".lang-switch").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-lang]");
@@ -304,7 +325,7 @@
       it.ok = it.opts[it.answered].id === it.w.id;
       if (it.ok) state.quiz.score++;
       render();
-      if (it.dir === "fromKo") speak(term(it.w));
+      if (it.dir === "fromKo") speak(plain(term(it.w)));
     }
   });
 
