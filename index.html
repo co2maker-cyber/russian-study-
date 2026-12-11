@@ -11,6 +11,8 @@
   <header class="top">
     <div class="brand">Кирилл <span>스터디</span></div>
     <div class="top-controls">
+        <span id="xp-badge" class="xp-badge" title="경험치 · 연속 정답"></span>
+        <button id="sound-toggle" class="stress-toggle sound" aria-pressed="true" title="효과음 켜기/끄기">🔔 효과음</button>
         <button id="stress-toggle" class="stress-toggle" aria-pressed="true" title="강세 표시 켜기/끄기">а́ 강세 표시</button>
       <div class="lang-switch" role="group" aria-label="학습 언어">
       <button data-lang="ru" class="active">러시아어</button>
@@ -36,6 +38,7 @@
 
   <footer>발음은 브라우저 음성 합성(TTS)을 사용합니다. 한글 발음 표기는 참고용 근사치입니다.</footer>
 
+  <script src="js/fx.js"></script>
   <script src="js/data.js"></script>
   <script src="js/grammar.js"></script>
   <script src="js/sentences.js"></script>

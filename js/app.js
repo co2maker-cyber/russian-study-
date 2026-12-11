@@ -98,7 +98,7 @@
         <h1>${LANG_NAME[state.lang]} 공부를 시작해요</h1>
         <p class="sub">위에서 학습 언어를 바꿀 수 있습니다. 진도는 언어별로 이 브라우저에 저장됩니다.</p>
         <div class="card">
-          <b>외운 단어 ${known.size} / ${total}</b> (${pct}%)
+          <div class="row" style="justify-content:space-between"><span><b>외운 단어 ${known.size} / ${total}</b> (${pct}%)</span><span class="p">⭐ 총 ${FX.xp} XP · 🔥 최고 ${FX.best}연속</span></div>
           <div class="progress"><div style="width:${pct}%"></div></div>
         </div>
         <h2>학습 메뉴</h2>
@@ -182,7 +182,7 @@
             <button class="btn" data-card="shuffle">🔀 섞기</button>
           </div>
           <div class="row" style="justify-content:center;margin-top:8px">${slowBtn(term(w))}<span class="p">느리게 듣기</span></div>
-          ${micBlock(`w:${w.id}`, term(w), { ko: w.ko, id: w.id, compact: true, prompt: "🎤 눌러서 발음 연습" })}
+          ${micBlock(`w:${w.id}`, term(w), { ko: w.n || w.ko, id: w.id, compact: true, prompt: "🎤 눌러서 발음 연습" })}
         </div>`;
     },
 
@@ -250,7 +250,7 @@
             <div class="p">${esc(w.ko)} · ${esc(pron(w))}</div>
             <div class="row" style="justify-content:center;margin:10px 0">${speakBtn(term(w))}${slowBtn(term(w))}<span class="p">먼저 들어 보세요</span></div>
           </div>
-          ${micBlock(`w:${w.id}`, term(w), { ko: w.ko, id: w.id })}
+          ${micBlock(`w:${w.id}`, term(w), { ko: w.n || w.ko, id: w.id })}
           <div class="row" style="justify-content:space-between;margin-top:14px">
             <button class="btn" data-pr="prev" ${sp.i === 0 ? "disabled" : ""}>← 이전</button>
             <button class="btn" data-pr="shuffle">🔀 섞기</button>
@@ -636,6 +636,9 @@
       } else if (!recState.error) recState.error = "말소리를 인식하지 못했어요. 🔴 표시가 뜬 뒤 다시 말해 보세요.";
       recState.phase = "idle"; recState.live = "";
       render();
+      const sc = recState.result?.score;
+      if (sc >= 90) FX.success({ title: "발음 완벽해요! 🎤", el: ".result" });
+      else if (sc >= 75) FX.success({ title: "좋은 발음이에요! 👍", xp: 5, small: true, el: ".result" });
     };
     try { r.start(); } catch { rec = null; recState.phase = "idle"; recState.error = "음성 인식을 시작하지 못했습니다."; render(); }
   }
@@ -706,6 +709,12 @@
     window.scrollTo(0, 0);
   }
 
+  const soundBtn = document.getElementById("sound-toggle");
+  const paintSound = () => { soundBtn.classList.toggle("on", FX.sound); soundBtn.textContent = FX.sound ? "🔔 효과음" : "🔕 효과음"; soundBtn.setAttribute("aria-pressed", FX.sound); };
+  soundBtn.addEventListener("click", () => { FX.toggleSound(); paintSound(); });
+  paintSound();
+  FX.updateBadge();
+
   document.getElementById("stress-toggle").addEventListener("click", () => {
     state.stress = !state.stress;
     store.set("stress", state.stress ? "on" : "off");
@@ -753,7 +762,7 @@
       if (d.sent === "clear") { st.picked = []; st.checked = null; }
       if (d.sent === "check") {
         st.checked = st.picked.map((ti) => st.tiles[ti]).join(" ") === tokens.join(" ");
-        if (st.checked) { st.solved.add(`${state.lang}:${st.list[st.i].ru}`); speak(plain(term(st.list[st.i]))); }
+        if (st.checked) { st.solved.add(`${state.lang}:${st.list[st.i].ru}`); const tx = plain(term(st.list[st.i])); setTimeout(() => speak(tx), 600); }
       }
       if (d.sent === "hint") {
         // 앞에서부터 맞는 부분까지 남기고 다음 단어 하나를 채움
@@ -769,7 +778,9 @@
       if (d.sent === "reveal") st.reveal = true;
       if (d.sent === "next" && st.i < st.list.length - 1) { st.i++; newPuzzle(); }
       if (d.sent === "prev" && st.i > 0) { st.i--; newPuzzle(); }
-      return render();
+      render();
+      if (d.sent === "check") st.checked ? FX.success({ el: ".slot" }) : FX.fail(null, { el: ".slot", title: "순서가 달라요!" });
+      return;
     }
     if (d.stag) { filterSentences(d.stag); return render(); }
     if (d.prov != null) { const i = Number(d.prov); state.provOpen = state.provOpen === i ? null : i; return render(); }
@@ -790,8 +801,13 @@
     if (d.lesson != null) { state.lesson = Number(d.lesson); render(); return window.scrollTo(0, 0); }
     if (d.gq) {
       const i = d.gq.lastIndexOf(":");
-      state.gAns[d.gq.slice(0, i)] = Number(d.gq.slice(i + 1));
-      return render();
+      const key = d.gq.slice(0, i), pick = Number(d.gq.slice(i + 1));
+      state.gAns[key] = pick;
+      render();
+      const [, id, qi] = key.split(":");
+      const q = GRAMMAR.find((g) => g.id === id)[state.lang].check[Number(qi)];
+      pick === q.a ? FX.success({ el: `[data-gq="${key}:${pick}"]` }) : FX.fail(plain(q.opts[q.a]), { el: `[data-gq="${key}:${pick}"]` });
+      return;
     }
     if (d.greset) {
       for (const k of Object.keys(state.gAns)) if (k.startsWith(d.greset + ":")) delete state.gAns[k];
@@ -799,7 +815,13 @@
     }
     if (d.quiz === "start") { startQuiz(); return render(); }
     if (d.quiz === "reset") { state.quiz = null; return render(); }
-    if (d.quiz === "next") { state.quiz.i++; return render(); }
+    if (d.quiz === "next") {
+      const q = state.quiz;
+      q.i++;
+      render();
+      if (q.i >= q.items.length && q.score === q.items.length) FX.success({ big: true, title: "퀴즈 만점! 🏆", xp: 30 });
+      return;
+    }
     if (d.opt != null) {
       const it = state.quiz.items[state.quiz.i];
       if (it.answered != null) return;
@@ -807,6 +829,8 @@
       it.ok = it.opts[it.answered].id === it.w.id;
       if (it.ok) state.quiz.score++;
       render();
+      if (it.ok) FX.success({ el: ".option.correct" });
+      else FX.fail(it.dir === "toKo" ? it.w.ko : plain(term(it.w)), { el: ".option.wrong" });
       if (it.dir === "fromKo") speak(plain(term(it.w)));
     }
   });
