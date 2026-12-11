@@ -20,7 +20,13 @@
 python3 -m http.server 8000   # http://localhost:8000
 ```
 
-GitHub Pages(Settings → Pages → 브랜치 선택)로 그대로 배포할 수 있습니다.
+### GitHub Pages 배포
+`.github/workflows/pages.yml`이 푸시할 때마다 자동으로 배포합니다. 처음 한 번만 설정하세요:
+1. 저장소 **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로 선택
+2. 비공개 저장소는 유료 플랜에서만 Pages를 쓸 수 있으니, 무료 플랜이면 **Settings → General → Danger Zone → Change visibility**로 공개 전환
+3. **Actions** 탭에서 "GitHub Pages 배포"를 다시 실행(Re-run)
+
+주소: https://co2maker-cyber.github.io/russian-study-/
 
 ## 구조
 ```
