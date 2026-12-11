@@ -87,6 +87,7 @@
         ["words", "📖", "단어장", `주제별 단어 ${total}개`],
         ["cards", "🃏", "플래시카드", "뒤집으며 암기하기"],
         ["quiz", "✅", "퀴즈", "4지선다 10문제"],
+        ["practice", "🎤", "발음 연습", "말하면 점수와 피드백"],
         ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
         ["compare", "⚖️", "러↔우 비교", "두 언어의 차이점"],
       ];
@@ -224,6 +225,62 @@
         </div>`;
     },
 
+    practice() {
+      const sp = ensurePractice();
+      const w = sp.list[sp.i];
+      const best = getBest();
+      const scores = sp.list.map((x) => best[x.id]).filter((v) => v != null);
+      const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+      const r = sp.result;
+      let body = "";
+      if (!SR) {
+        body = `<div class="tip">⚠️ 이 브라우저는 음성 인식을 지원하지 않습니다. <b>Chrome</b>, <b>Edge</b>, <b>Safari</b>에서 열어 주세요. (Firefox는 미지원)</div>`;
+      } else if (sp.phase === "listening") {
+        body = `<div class="center"><button class="mic on" data-mic="stop" aria-label="녹음 중지">🎙️</button><p class="sub">듣고 있어요… 단어를 또박또박 말해 보세요.</p></div>`;
+      } else {
+        body = `<div class="center"><button class="mic" data-mic="start" aria-label="녹음 시작">🎤</button><p class="sub">${r ? "다시 말해 보려면 누르세요" : "마이크를 누르고 말해 보세요"}</p></div>`;
+      }
+      let res = "";
+      if (sp.error) res = `<div class="tip bad">${esc(sp.error)}</div>`;
+      else if (r) {
+        const grade = r.score >= 90 ? ["perfect", "완벽해요! 🎉"] : r.score >= 70 ? ["good", "좋아요! 거의 맞았어요 👍"] : r.score >= 40 ? ["mid", "조금만 더! 💪"] : ["low", "다시 해 볼까요? 🔁"];
+        res = `
+          <div class="result ${grade[0]}">
+            <div class="row" style="justify-content:space-between">
+              <div><div class="score sm">${r.score}점</div><b>${grade[1]}</b></div>
+              <div class="right"><div class="p">인식된 말</div><div class="heard">${esc(r.heard || "(없음)")}</div></div>
+            </div>
+            <div class="p" style="margin-top:12px">글자별 결과 <span class="legend"><span class="ok">맞음</span> <span class="ng">다름·빠짐</span></span></div>
+            <div class="diff">${r.marks.map(([ch, ok]) => ch === " " ? " " : `<span class="${ok ? "ok" : "ng"}">${esc(ch)}</span>`).join("")}</div>
+            ${r.hints.length ? `<ul class="hints">${r.hints.map((h) => `<li>${fmt(h)}</li>`).join("")}</ul>` : ""}
+            ${r.score < 90 && state.stress ? `<p class="p">💡 빨간색 강세 모음을 더 길고 강하게 발음해 보세요.</p>` : ""}
+          </div>`;
+      }
+      return `
+        <h1>발음 연습</h1>
+        <p class="sub">원어민 발음을 듣고 따라 말하면, 음성 인식으로 얼마나 비슷한지 점수와 피드백을 드립니다.</p>
+        ${catChips()}
+        <div class="card practice">
+          <div class="row" style="justify-content:space-between">
+            <span class="p">${sp.i + 1} / ${sp.list.length}${avg != null ? ` · 이 주제 평균 ${avg}점` : ""}</span>
+            <span class="p">${best[w.id] != null ? `최고 ${best[w.id]}점` : "아직 기록 없음"}</span>
+          </div>
+          <div class="center">
+            <div class="term big">${fmt(term(w))}</div>
+            <div class="p">${esc(w.ko)} · ${esc(pron(w))}</div>
+            <div style="margin:10px 0">${speakBtn(term(w))} <span class="p">먼저 들어 보세요</span></div>
+          </div>
+          ${body}
+          ${res}
+          <div class="row" style="justify-content:space-between;margin-top:14px">
+            <button class="btn" data-pr="prev" ${sp.i === 0 ? "disabled" : ""}>← 이전</button>
+            <button class="btn" data-pr="shuffle">🔀 섞기</button>
+            <button class="btn primary" data-pr="next" ${sp.i === sp.list.length - 1 ? "disabled" : ""}>다음 →</button>
+          </div>
+        </div>
+        <p class="p" style="margin-top:12px">음성 인식은 브라우저(Chrome은 Google 서버)가 처리하며, 짧은 단어는 인식이 불안정할 수 있습니다. 점수는 참고용입니다. 처음 사용할 때 마이크 권한을 허용해 주세요.</p>`;
+    },
+
     grammar() {
       const L = GRAMMAR[state.lesson];
       const c = L[state.lang];
@@ -289,6 +346,132 @@
     },
   };
 
+  // ---------- 발음 인식 ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const bestKey = () => `speak-${state.lang}`;
+  const getBest = () => { try { return JSON.parse(store.get(bestKey()) || "{}"); } catch { return {}; } };
+  const setBest = (id, sc) => { const b = getBest(); if (b[id] == null || sc > b[id]) { b[id] = sc; store.set(bestKey(), JSON.stringify(b)); } };
+
+  function ensurePractice() {
+    const sp = state.practice;
+    if (!sp || sp.lang !== state.lang || sp.cat !== state.cat) {
+      stopRec();
+      state.practice = { lang: state.lang, cat: state.cat, list: wordsFor(state.cat), i: 0, phase: "idle", result: null, error: null };
+    }
+    return state.practice;
+  }
+
+  // 비교용 정규화: 강세·문장부호·아포스트로피 제거, ё→е
+  const norm = (s) => plain(s).toLowerCase().replace(/ё/g, "е").replace(/['’ʼ`]/g, "")
+    .replace(/[^0-9a-zа-яіїєґ\s-]/g, " ").replace(/-/g, " ").replace(/\s+/g, " ").trim();
+
+  // 편집 거리 + 목표 글자별 일치 여부
+  function align(a, b) {
+    const m = a.length, n = b.length;
+    const d = Array.from({ length: m + 1 }, (_, i) => { const r = new Array(n + 1).fill(0); r[0] = i; return r; });
+    for (let j = 0; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    const ok = new Array(m).fill(false);
+    let i = m, j = n;
+    while (i > 0 && j > 0) {
+      if (a[i - 1] === b[j - 1] && d[i][j] === d[i - 1][j - 1]) { ok[i - 1] = true; i--; j--; }
+      else if (d[i][j] === d[i - 1][j - 1] + 1) { i--; j--; }
+      else if (d[i][j] === d[i - 1][j] + 1) i--;
+      else j--;
+    }
+    return { dist: d[m][n], ok };
+  }
+
+  const HINTS = {
+    ru: {
+      ы: "Ы: '으' 입모양 그대로 혀를 뒤로 당겨 '으이'를 한 소리로", р: "Р: 혀끝을 떨어 굴리는 소리 (르르)", х: "Х: 목 안쪽에서 긁듯이 내는 'ㅎ'",
+      щ: "Щ: 길고 부드러운 '시~'", ж: "Ж: 혀를 뒤로 당긴 'ㅈ'에 목 울림을 더해", ш: "Ш: 혀를 뒤로 당긴 굵은 '시'", ц: "Ц: 짧고 날카로운 'ㅉ'",
+      л: "Л: 혀끝을 윗니 뒤에 대고 굵게 'ㄹ'", в: "В: 윗니를 아랫입술에 대는 v 소리", ф: "Ф: 윗니를 아랫입술에 대는 f 소리",
+      о: "О: 강세가 없으면 '아'처럼 약하게", ь: "Ь: 앞 자음을 '이' 입모양으로 부드럽게", е: "Е: 앞 자음과 붙여 '예'처럼", и: "И: 분명한 '이'",
+      я: "Я: '야' — 앞 자음을 부드럽게", ю: "Ю: '유'", з: "З: 영어 z처럼 목을 울려서", ч: "Ч: 부드러운 'ㅊ'",
+    },
+    uk: {
+      г: "Г: 목을 울리는 'ㅎ' — 러시아어처럼 'ㄱ'으로 하지 않기", и: "И: '이'보다 입을 조금 벌린 '으이'", і: "І: 분명한 '이'", ї: "Ї: '이이'처럼 두 소리",
+      є: "Є: '예'", е: "Е: '에' — 러시아어처럼 '예'로 하지 않기", о: "О: 강세가 없어도 또렷한 '오'", в: "В: 음절 끝에서는 '우(w)'에 가깝게",
+      р: "Р: 혀끝을 떨어 굴리는 소리", х: "Х: 목 안쪽에서 긁듯이 내는 'ㅎ'", щ: "Щ: '시'+'치' 두 소리", ж: "Ж: 혀를 뒤로 당긴 'ㅈ'에 목 울림",
+      ш: "Ш: 혀를 뒤로 당긴 굵은 '시'", ц: "Ц: 짧고 날카로운 'ㅉ'", л: "Л: 혀끝을 윗니 뒤에 대고 'ㄹ'", ч: "Ч: 단단한 'ㅊ'", ь: "Ь: 앞 자음을 부드럽게",
+      я: "Я: '야'", ю: "Ю: '유'", з: "З: 영어 z처럼 목을 울려서",
+    },
+  };
+
+  function evaluate(w, alts) {
+    const target = norm(term(w));
+    let best = null;
+    for (const raw of alts) {
+      const h = norm(raw);
+      // 숫자로 인식된 경우 (예: "5")
+      if (/^\d+$/.test(h) && h === norm(w.ko)) { best = { heard: raw, dist: 0, ok: [...target].map(() => true) }; break; }
+      const a = align(target, h);
+      if (!best || a.dist < best.dist) best = { heard: raw, ...a };
+    }
+    const score = Math.max(0, Math.round((1 - best.dist / Math.max(target.length, norm(best.heard).length, 1)) * 100));
+    const marks = [...target].map((ch, i) => [ch, ch === " " || best.ok[i]]);
+    const hints = [];
+    if (score < 100) {
+      for (const [ch, ok] of marks) {
+        const h = HINTS[state.lang][ch];
+        if (!ok && h && !hints.includes(h)) hints.push(h);
+        if (hints.length >= 3) break;
+      }
+    }
+    return { score, heard: best.heard, marks, hints };
+  }
+
+  let rec = null;
+  function stopRec() {
+    if (rec) { try { rec.abort(); } catch {} rec = null; }
+    if (state.practice) state.practice.phase = "idle";
+  }
+
+  function startRec() {
+    const sp = state.practice;
+    const w = sp.list[sp.i];
+    speechSynthesis?.cancel();
+    stopRec();
+    sp.result = null; sp.error = null; sp.phase = "listening";
+    render();
+    const r = new SR();
+    rec = r;
+    r.lang = TTS_LANG[state.lang];
+    r.interimResults = false;
+    r.continuous = false;
+    r.maxAlternatives = 5;
+    let got = false;
+    r.onresult = (e) => {
+      const alts = [];
+      for (const res of e.results) for (let k = 0; k < res.length; k++) if (res[k].transcript?.trim()) alts.push(res[k].transcript);
+      if (!alts.length) return;
+      got = true;
+      sp.result = evaluate(w, alts);
+      setBest(w.id, sp.result.score);
+    };
+    r.onerror = (e) => {
+      sp.error = {
+        "not-allowed": "마이크 권한이 거부되었습니다. 주소창의 자물쇠 아이콘에서 마이크를 허용해 주세요. (claude.ai 미리보기 안에서는 마이크를 쓸 수 없으니 GitHub Pages 주소에서 이용하세요.)",
+        "service-not-allowed": "이 환경에서는 음성 인식을 쓸 수 없습니다. GitHub Pages 주소를 Chrome에서 열어 주세요.",
+        "no-speech": "소리가 들리지 않았어요. 마이크 가까이에서 다시 말해 보세요.",
+        "audio-capture": "마이크를 찾을 수 없습니다. 마이크 연결을 확인해 주세요.",
+        "network": "음성 인식 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
+        "language-not-supported": `이 브라우저는 ${LANG_NAME[state.lang]} 음성 인식을 지원하지 않습니다.`,
+        "aborted": null,
+      }[e.error] ?? `음성 인식 오류: ${e.error}`;
+    };
+    r.onend = () => {
+      if (rec !== r) return;
+      rec = null;
+      if (!got && !sp.error) sp.error = "말소리를 인식하지 못했어요. 다시 시도해 보세요.";
+      sp.phase = "idle";
+      if (state.view === "practice") render();
+    };
+    try { r.start(); } catch (err) { sp.error = "음성 인식을 시작하지 못했습니다."; sp.phase = "idle"; rec = null; render(); }
+  }
+
   function catChips() {
     const chips = [{ id: "all", name: "전체", icon: "📚" }, ...CATEGORIES];
     return `<div class="chips">${chips.map((c) => `<button class="chip ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.icon} ${c.name}</button>`).join("")}</div>`;
@@ -310,6 +493,7 @@
 
   // ---------- 렌더 & 이벤트 ----------
   function render() {
+    if (state.view !== "practice" && rec) stopRec();
     document.body.dataset.lang = state.lang;
     const sb = document.getElementById("stress-toggle");
     sb.classList.toggle("on", state.stress);
@@ -348,12 +532,23 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],#flash");
+    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],#flash");
     if (!t) return;
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak); }
     if (d.say) return speak(d.say);
+    if (d.mic === "start") return startRec();
+    if (d.mic === "stop") { rec?.stop(); return; }
+    if (d.pr) {
+      const sp = state.practice;
+      stopRec();
+      if (d.pr === "next" && sp.i < sp.list.length - 1) sp.i++;
+      if (d.pr === "prev" && sp.i > 0) sp.i--;
+      if (d.pr === "shuffle") { sp.list = shuffle(sp.list); sp.i = 0; }
+      sp.result = null; sp.error = null; sp.phase = "idle";
+      return render();
+    }
     if (d.go) return go(d.go);
     if (d.cat) { state.cat = d.cat; if (state.view === "quiz") state.quiz = null; return render(); }
     if (d.known) { toggleKnown(d.known); return render(); }
