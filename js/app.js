@@ -736,12 +736,11 @@
 
   // ---------- 군사 퀴즈 ----------
   const MQ_N = 15;
-  const MIL_CATS = ["military", "military2", "milcode"];
+  // id가 "mil"로 시작하는 주제는 모두 군사 퀴즈 범위에 포함
+  const MIL_CATS = CATEGORIES.filter((c) => c.id.startsWith("mil")).map((c) => c.id);
   const MIL_SCOPES = [
     { id: "all", name: "📚 전체" },
-    { id: "military", name: "🪖 기본 군사" },
-    { id: "military2", name: "🎖️ 장비·작전" },
-    { id: "milcode", name: "📻 코드·은어" },
+    ...CATEGORIES.filter((c) => c.id.startsWith("mil")).map((c) => ({ id: c.id, name: `${c.icon} ${c.name}` })),
     { id: "sent", name: "💬 군사 문장" },
   ];
   const MQ_TYPES = {
