@@ -272,3 +272,37 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
   .options { grid-template-columns: 1fr; }
   th.hide-sm, td.hide-sm { display: none; }
 }
+
+/* ---------- 영상으로 배우기 ---------- */
+.v-input { display: grid; gap: 6px; margin-bottom: 16px; }
+.v-label { font-weight: 700; margin-top: 6px; }
+.v-url, .v-raw { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; font: inherit; }
+.v-raw { resize: vertical; font-size: .95rem; }
+.v-help { margin-top: 4px; }
+.v-help summary { cursor: pointer; color: var(--accent); }
+.v-help ol { margin: 8px 0; padding-left: 20px; line-height: 1.7; }
+.v-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+.v-grid.noplayer { grid-template-columns: 1fr; }
+.v-player { position: sticky; top: 12px; }
+.v-player iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; display: block; }
+.v-followlab { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.v-tools { margin-bottom: 6px; }
+.v-status { min-height: 1.2em; margin: 4px 0 8px; }
+.v-lines { max-height: 70vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.v-line { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); align-items: start; }
+.v-line:last-child { border-bottom: 0; }
+.v-line.active { background: var(--accent-soft); }
+.v-time { border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 8px; padding: 4px 8px; font-size: .85rem; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v-time.none { background: transparent; color: var(--muted); cursor: default; }
+.v-text { font-size: 1.08rem; line-height: 1.5; }
+.v-tr { color: var(--muted); margin-top: 3px; line-height: 1.45; }
+.v-tr.pending:empty::before { content: "…"; opacity: .5; }
+.v-act { display: flex; gap: 6px; align-items: center; }
+.v-link { font-size: .85rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.vw-known { text-decoration: underline 2px; text-decoration-color: var(--good); text-underline-offset: 3px; cursor: help; }
+.vw-badge { font-size: .72rem; padding: 1px 6px; border-radius: 999px; background: var(--good); color: #fff; margin-left: 4px; vertical-align: middle; }
+@media (max-width: 800px) {
+  .v-grid { grid-template-columns: 1fr; }
+  .v-player { position: static; }
+  .v-lines { max-height: none; }
+}

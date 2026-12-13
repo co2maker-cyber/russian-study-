@@ -142,7 +142,9 @@
   const slowBtn = (text) => `<button class="speak" data-speak="${esc(plain(text))}" data-rate="0.55" aria-label="느리게 듣기" title="느리게 듣기">🐢</button>`;
 
   // ---------- 화면 ----------
+  const video = window.VideoStudy ? VideoStudy({ state, store, esc, speakBtn, toast, LANG_NAME, allWords, render: () => render() }) : null;
   const views = {
+    video() { return video ? video.view() : "<p>영상 기능을 불러오지 못했습니다.</p>"; },
     home() {
       const known = getKnown();
       const total = allWords().length;
@@ -158,6 +160,7 @@
         ["proverb", "📜", "명언 · 속담", "듣고 따라 말하기"],
         ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
         ["compare", "⚖️", "러↔우 비교", "두 언어의 차이점"],
+        ["video", "🎬", "영상으로 배우기", "유튜브 자막 번역 · 단어 · 문장"],
       ];
       return `
         <h1>${LANG_NAME[state.lang]} 공부를 시작해요</h1>
@@ -908,6 +911,7 @@
     document.querySelectorAll(".lang-switch button").forEach((b) => b.classList.toggle("active", b.dataset.lang === state.lang));
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
     app.innerHTML = views[state.view]();
+    if (state.view === "video" && video) video.mount(app);
     // 화면이 바뀌어 녹음 대상이 사라지면 녹음을 정리
     if (recState.key && !micTargets[recState.key]) { resetRec(); }
   }
