@@ -1,8 +1,9 @@
 // 영상으로 배우기: 유튜브 영상 + 자막(스크립트)을 넣으면 문장별 번역, 들어간 단어와 뜻을 보여 준다.
-// 유튜브는 다른 사이트가 자막을 직접 가져가는 것을 막으므로, 자막은 사용자가 붙여 넣는다.
+// 자막은 영상 소리를 브라우저에서 받아써 자동으로 만들거나(listen.js), 유튜브 스크립트를 붙여 넣는다.
 // 번역은 브라우저 내장 번역(Translator API, Chrome 데스크톱 138 이상)을 쓰고, 없으면 번역 사이트 링크를 준다.
 window.VideoStudy = function (ctx) {
   const { state, store, esc, speakBtn, toast, LANG_NAME, allWords } = ctx;
+  const AutoCaption = window.AutoCaption || { supported: () => false, active: () => false, stop() {}, start: () => Promise.reject(new Error("없음")) };
   const ACUTE = /́/g;
 
   // ---------- 글 다듬기 ----------
@@ -118,30 +119,32 @@ window.VideoStudy = function (ctx) {
   }
 
   // ---------- 분석 결과 ----------
-  let S = null; // 지금 보고 있는 분석: { lang, id, start, lines, words, phrases, tr: [], wtr: {} }
-  function analyze(url, raw, lang) {
-    const lines = parseTranscript(raw);
-    const counts = new Map();
-    for (const l of lines) for (const w of words(l.text)) counts.set(w, (counts.get(w) || 0) + 1);
-    const list = [...counts].map(([w, n]) => ({ w, n, hit: lookup(lang, w) }));
-    // 같은 사전 단어로 묶기 (книга, книгу, книги → книга)
+  // S: 지금 보고 있는 분석 { lang, url, id, start, lines, words, phrases, tr{문장→뜻}, wtr{단어→뜻}, filter, tab }
+  let S = null;
+  const toRaw = (lines) => lines.map((l) => (l.t != null ? fmtTime(l.t) + "\n" : "") + l.text).join("\n");
+
+  function build(url, lines, lang, keep) {
+    const counts = new Map(), firstLine = new Map();
+    lines.forEach((l, i) => { for (const w of words(l.text)) { counts.set(w, (counts.get(w) || 0) + 1); if (!firstLine.has(w)) firstLine.set(w, i); } });
     const groups = new Map();
-    for (const it of list) {
-      const key = it.hit ? "d:" + it.hit.entry.id + ":" + it.hit.entry.form : "w:" + it.w;
-      if (!groups.has(key)) groups.set(key, { key, hit: it.hit, forms: [], n: 0 });
+    for (const [w, n] of counts) {
+      const hit = lookup(lang, w);
+      const key = hit ? "d:" + hit.entry.id + ":" + hit.entry.form : "w:" + w;
+      if (!groups.has(key)) groups.set(key, { key, hit, forms: [], n: 0, line: firstLine.get(w) });
       const g = groups.get(key);
-      g.forms.push(it.w); g.n += it.n;
-      if (it.hit && it.hit.exact) g.hit = it.hit;
+      g.forms.push(w); g.n += n; g.line = Math.min(g.line, firstLine.get(w));
+      if (hit && hit.exact) g.hit = hit;
     }
-    const all = norm(lines.map((l) => l.text).join(" ")).replace(/[^\p{L}' ]+/gu, " ").replace(/\s+/g, " ");
-    const phrases = dict(lang).phrases.filter((p) => (" " + all + " ").includes(" " + p.key + " "));
+    const all = " " + norm(lines.map((l) => l.text).join(" ")).replace(/[^\p{L}' ]+/gu, " ").replace(/\s+/g, " ") + " ";
+    const phrases = dict(lang).phrases.filter((p) => all.includes(" " + p.key + " "));
     const wordList = [...groups.values()].sort((a, b) => b.n - a.n || a.forms[0].localeCompare(b.forms[0]));
-    S = { lang, url, id: videoId(url), start: startTime(url), lines, words: wordList, phrases, tr: [], wtr: {}, filter: "all", tab: "lines" };
-    store.set("video-last", JSON.stringify({ url, raw, lang }));
+    S = { lang, url, id: videoId(url), start: startTime(url), lines, words: wordList, phrases,
+      tr: keep ? keep.tr : {}, wtr: keep ? keep.wtr : {}, filter: keep ? keep.filter : "all", tab: keep ? keep.tab : "lines" };
+    store.set("video-last", JSON.stringify({ url, raw: toRaw(lines), lang }));
     return S;
   }
+  const analyze = (url, raw, lang) => build(url, parseTranscript(raw), lang, S && S.lang === lang ? S : null);
 
-  // 사이트 단어장에 있는 단어를 강조하고 뜻을 말풍선으로
   function markLine(lang, text) {
     return text.split(/([\p{L}'’ʼ]+)/u).map((part, i) => {
       if (i % 2 === 0) return esc(part);
@@ -149,8 +152,6 @@ window.VideoStudy = function (ctx) {
       return hit ? `<span class="vw-known" title="${esc(hit.entry.form.replace(ACUTE, "") + " — " + hit.entry.ko)}">${esc(part)}</span>` : esc(part);
     }).join("");
   }
-
-  // 언어를 잘못 고른 것 같으면 알려 준다
   function guessLang(text) {
     const uk = (text.match(/[іїєґ]/gi) || []).length, ru = (text.match(/[ыэъё]/gi) || []).length;
     if (uk > ru * 2 && uk >= 3) return "uk";
@@ -158,20 +159,30 @@ window.VideoStudy = function (ctx) {
     return null;
   }
 
+  // 단어 묶음 → 내 단어장에 넣을 정보
+  function wordInfo(g) {
+    const head = g.hit ? g.hit.entry.form : g.forms[0];
+    const ko = g.hit ? g.hit.entry.ko : basicFor(S.lang).get(g.forms[0]) || S.wtr[g.key] || "";
+    const l = S.lines[g.line] || {};
+    return { w: head, ko, ex: l.text || "", exKo: S.tr[l.text] || "", vid: S.id || "", t: l.t != null ? Math.floor(l.t) : null };
+  }
+
   // ---------- 번역 ----------
   const gtUrl = (lang, text) => `https://translate.google.com/?sl=${lang}&tl=ko&op=translate&text=${encodeURIComponent(text)}`;
   const papagoUrl = (text) => `https://papago.naver.com/?sk=ru&tk=ko&st=${encodeURIComponent(text)}`;
   const hasTranslator = () => typeof self.Translator !== "undefined";
-  let translator = null, translatorLang = null, busy = false;
+  let translator = null, translatorLang = null, busy = false, noTranslator = false;
+  const R = () => document.querySelector(".v-root") || document.createElement("div"); // 다시 그려져도 지금 화면을 찾는다
+  const say = (m) => { const st = R().querySelector(".v-status"); if (st) st.textContent = m; };
 
-  async function getTranslator(lang, onProgress) {
+  async function getTranslator(lang) {
     if (translator && translatorLang === lang) return translator;
-    if (!hasTranslator()) return null;
+    if (!hasTranslator() || noTranslator) return null;
     try {
       const opts = { sourceLanguage: lang, targetLanguage: "ko" };
       const av = await Promise.race([self.Translator.availability(opts), new Promise((r) => setTimeout(() => r("timeout"), 8000))]);
-      if (av === "unavailable" || av === "timeout") return null;
-      translator = await self.Translator.create({ ...opts, monitor(m) { m.addEventListener("downloadprogress", (e) => onProgress(Math.round(e.loaded * 100))); } });
+      if (av === "unavailable" || av === "timeout") { noTranslator = true; return null; }
+      translator = await self.Translator.create({ ...opts, monitor(m) { m.addEventListener("downloadprogress", (e) => say(`번역 모델 내려받는 중 ${Math.round(e.loaded * 100)}%`)); } });
       translatorLang = lang;
       return translator;
     } catch (e) {
@@ -180,38 +191,40 @@ window.VideoStudy = function (ctx) {
     }
   }
 
-  async function translateAll() {
+  // 번역이 안 된 문장·단어를 차례로 번역한다 (도중에 문장이 늘어나도 계속)
+  async function translateAll(quiet) {
     if (!S || busy) return;
     const cur = S;
-    const R = () => document.querySelector(".v-root") || document.createElement("div"); // 다시 그려져도 지금 화면을 찾는다
-    const say = (m) => { const st = R().querySelector(".v-status"); if (st) st.textContent = m; };
     busy = true;
-    say("번역 준비 중…");
-    const tr = await getTranslator(cur.lang, (p) => say(`번역 모델 내려받는 중 ${p}%`));
+    if (!quiet) say("번역 준비 중…");
+    const tr = await getTranslator(cur.lang);
     if (!tr) {
       busy = false;
       R().querySelectorAll(".v-tr.pending").forEach((el) => el.classList.remove("pending"));
-      say("이 브라우저에는 내장 번역 기능이 없어 자동 번역을 할 수 없습니다. 문장 옆 '번역 ↗' 링크로 확인하세요. (Chrome 데스크톱 최신 버전에서 자동 번역됩니다)");
+      if (!quiet || !hasTranslator()) say("이 브라우저에는 내장 번역 기능이 없어 자동 번역을 할 수 없습니다. 문장 옆 '번역 ↗' 링크로 확인하세요. (Chrome 데스크톱 최신 버전에서 자동 번역됩니다)");
       return;
     }
     try {
-      for (let i = 0; i < cur.lines.length; i++) {
-        if (S !== cur) break;
-        if (cur.tr[i] == null) cur.tr[i] = await tr.translate(cur.lines[i].text);
-        const el = R().querySelector(`[data-vtr="${i}"]`);
-        if (el) { el.textContent = cur.tr[i]; el.classList.remove("pending"); }
-        say(`문장 번역 중 ${i + 1}/${cur.lines.length}`);
+      for (;;) {
+        if (S !== cur && S.lang !== cur.lang) break;
+        const s = S;
+        const line = s.lines.find((l) => s.tr[l.text] == null);
+        if (line) {
+          s.tr[line.text] = await tr.translate(line.text);
+          R().querySelectorAll(".v-tr").forEach((el) => { if (el.dataset.text === line.text) { el.textContent = s.tr[line.text]; el.classList.remove("pending"); } });
+          if (!AutoCaption.active()) say(`문장 번역 중 ${s.lines.filter((l) => s.tr[l.text] != null).length}/${s.lines.length}`);
+          continue;
+        }
+        const g = s.words.slice(0, 300).find((g) => !g.hit && !basicFor(s.lang).has(g.forms[0]) && s.wtr[g.key] == null);
+        if (g) {
+          s.wtr[g.key] = await tr.translate(g.forms[0]);
+          const el = R().querySelector(`[data-vwtr="${CSS.escape(g.key)}"]`);
+          if (el) el.textContent = s.wtr[g.key];
+          continue;
+        }
+        break;
       }
-      // 단어장에 없는 단어도 뜻을 번역해 둔다 (자주 나온 순서로 최대 300개)
-      const todo = cur.words.filter((g) => !g.hit && !basicFor(cur.lang).has(g.forms[0]) && cur.wtr[g.key] == null).slice(0, 300);
-      for (let i = 0; i < todo.length; i++) {
-        if (S !== cur) break;
-        cur.wtr[todo[i].key] = await tr.translate(todo[i].forms[0]);
-        const el = R().querySelector(`[data-vwtr="${CSS.escape(todo[i].key)}"]`);
-        if (el) el.textContent = cur.wtr[todo[i].key];
-        say(`단어 뜻 번역 중 ${i + 1}/${todo.length}`);
-      }
-      if (S === cur) say(`번역 완료 · 문장 ${cur.lines.length}개, 단어 ${cur.words.length}개 (기계 번역이라 어색할 수 있습니다)`);
+      if (!AutoCaption.active() && S) say(`번역 완료 · 문장 ${S.lines.length}개, 단어 ${S.words.length}개 (기계 번역이라 어색할 수 있습니다)`);
     } catch (e) {
       say("번역 중 오류가 났습니다: " + (e && e.message ? e.message : e));
     } finally {
@@ -220,17 +233,22 @@ window.VideoStudy = function (ctx) {
   }
 
   // ---------- 플레이어 (유튜브 iframe에 메시지로 명령) ----------
-  let iframe = null;
+  let iframe = null, pTime = 0, pAt = 0, pPlaying = false;
   const cmd = (func, args = []) => iframe && iframe.contentWindow && iframe.contentWindow.postMessage(JSON.stringify({ event: "command", func, args }), "*");
   function seek(t) { cmd("seekTo", [t, true]); cmd("playVideo"); }
+  const playerTime = () => (pPlaying ? pTime + (performance.now() - pAt) / 1000 : pTime);
   let activeLine = -1;
   window.addEventListener("message", (e) => {
-    if (!iframe || e.source !== iframe.contentWindow || !S) return;
+    if (!iframe || e.source !== iframe.contentWindow) return;
     let d; try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
-    const t = d && d.info && typeof d.info.currentTime === "number" ? d.info.currentTime : null;
-    if (t == null) return;
+    const info = d && d.info;
+    if (!info) return;
+    if (typeof info.playerState === "number") pPlaying = info.playerState === 1;
+    if (typeof info.currentTime !== "number") return;
+    pTime = info.currentTime; pAt = performance.now();
+    if (!S) return;
     let k = -1;
-    for (let i = 0; i < S.lines.length; i++) if (S.lines[i].t != null && S.lines[i].t <= t + 0.3) k = i;
+    for (let i = 0; i < S.lines.length; i++) if (S.lines[i].t != null && S.lines[i].t <= pTime + 0.3) k = i;
     if (k === activeLine) return;
     document.querySelector(".v-line.active")?.classList.remove("active");
     activeLine = k;
@@ -242,99 +260,161 @@ window.VideoStudy = function (ctx) {
     }
   });
 
+  // ---------- 자막 자동 생성 ----------
+  let autoOn = false;
+  function autoStart(root, url) {
+    const id = videoId(url);
+    if (!id) return toast("먼저 유튜브 주소를 넣어 주세요.");
+    if (!AutoCaption.supported()) return toast("자막 자동 생성은 컴퓨터의 Chrome·Edge에서만 됩니다.");
+    if (!S || S.id !== id || S.lang !== state.lang) { build(url, [], state.lang, null); ctx.render(); }
+    const model = (R().querySelector(".v-model") || {}).value || "fast";
+    // 화면을 다시 그린 직후에도 같은 클릭 안이라 공유 창을 띄울 수 있다
+    AutoCaption.start({
+      lang: state.lang, model, getTime: playerTime, onStatus: say,
+      onLines(lines) {
+        if (!S) return;
+        build(S.url, [...S.lines, ...lines].sort((a, b) => (a.t ?? 0) - (b.t ?? 0)), S.lang, S);
+        const raw = R().querySelector(".v-raw"); if (raw) raw.value = toRaw(S.lines);
+        refreshPanel();
+        translateAll(true);
+      },
+      onEnd(reason) {
+        autoOn = false;
+        refreshPanel();
+        say(`자막 자동 생성을 마쳤습니다 (${reason}). 문장 ${S ? S.lines.length : 0}개 · 받아쓴 글은 위 칸에 저장되어 고칠 수 있습니다.`);
+        if (S && S.lines.length) translateAll(true);
+      },
+    }).then(() => { autoOn = true; refreshPanel(); say("영상을 재생하세요. 들리는 대로 받아씁니다…"); cmd("playVideo"); })
+      .catch((e) => {
+        autoOn = false;
+        if (e && e.message === "NOAUDIO") toast("소리가 공유되지 않았습니다. 공유 창에서 '이 탭'을 고르고 '탭 오디오도 공유'를 켜 주세요.");
+        else if (e && e.name === "NotAllowedError") toast("공유를 취소했습니다.");
+        else toast("자막 자동 생성을 시작하지 못했습니다: " + (e && e.message ? e.message : e));
+      });
+  }
+
   // ---------- 화면 ----------
   const SAMPLE = { ru: "0:00\nПривет! Меня зовут Анна.\n0:04\nСегодня я расскажу, как я учу русский язык.\n0:09\nКаждый день я читаю книгу и пью кофе.\n0:14\nСпасибо, что смотрите!", uk: "0:00\nПривіт! Мене звати Анна.\n0:04\nСьогодні я розповім, як я вчу українську мову.\n0:09\nКожного дня я читаю книгу і п'ю каву.\n0:14\nДякую, що дивитеся!" };
 
   function inputCard(last) {
+    const can = AutoCaption.supported();
     return `
       <div class="card v-input">
         <label class="v-label">① 유튜브 주소</label>
         <input class="v-url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" value="${esc(last.url || "")}">
-        <label class="v-label">② 자막(스크립트) 붙여넣기</label>
-        <textarea class="v-raw" rows="7" placeholder="유튜브 영상 아래 '…더보기' → '스크립트 표시'를 누르고, 오른쪽에 나온 스크립트를 전부 드래그해 복사한 뒤 여기에 붙여 넣으세요.\n.srt / .vtt 자막 파일 내용이나 시간 없는 글도 됩니다.">${esc(last.raw || "")}</textarea>
-        <details class="v-help"><summary>자막 복사하는 방법</summary>
+        <label class="v-label">② 자막 가져오기</label>
+        <div class="v-auto">
+          <div class="row">
+            <button class="btn primary" data-vid="auto" ${can ? "" : "disabled"}>🎙️ 자막 자동 생성</button>
+            <select class="v-model" title="음성 인식 모델"><option value="fast">빠르게 (모델 약 80MB)</option><option value="good">정확하게 (모델 약 250MB, 느림)</option></select>
+          </div>
+          <p class="p">${can
+            ? `영상 소리를 듣고 이 컴퓨터 안에서 받아씁니다(소리는 밖으로 보내지 않음). 누르면 뜨는 공유 창에서 <b>이 탭</b>을 고르고 <b>탭 오디오도 공유</b>를 켜세요. 영상이 재생되는 동안 자막이 생기므로, 영상 길이만큼 걸립니다.`
+            : `자막 자동 생성은 컴퓨터의 Chrome·Edge에서만 됩니다. 휴대폰에서는 아래처럼 자막을 붙여 넣어 주세요.`}</p>
+        </div>
+        <details class="v-help" ${last.raw ? "" : can ? "" : "open"}><summary>또는 유튜브 자막 붙여넣기</summary>
+          <textarea class="v-raw" rows="6" placeholder="유튜브 영상 아래 '…더보기' → '스크립트 표시'를 누르고, 나온 스크립트를 전부 드래그해 복사한 뒤 붙여 넣으세요. .srt / .vtt 자막 파일 내용이나 시간 없는 글도 됩니다.">${esc(last.raw || "")}</textarea>
           <ol>
             <li>유튜브에서 영상을 열고 설명란의 <b>…더보기</b>를 누릅니다.</li>
-            <li>맨 아래 <b>스크립트 표시</b>를 누르면 오른쪽(모바일은 아래)에 시간과 자막이 나옵니다.</li>
-            <li>스크립트 언어가 ${LANG_NAME[state.lang]}인지 확인하고(오른쪽 위 ⋮ 또는 언어 메뉴), 첫 줄부터 끝까지 드래그해 복사합니다.</li>
-            <li>여기에 붙여 넣고 <b>분석하기</b>를 누르면 됩니다. 시간을 누르면 영상이 그 장면으로 이동합니다.</li>
+            <li>맨 아래 <b>스크립트 표시</b>를 누르면 시간과 자막이 나옵니다. 언어가 ${LANG_NAME[state.lang]}인지 확인하세요.</li>
+            <li>첫 줄부터 끝까지 드래그해 복사하고 위 칸에 붙여 넣은 뒤 <b>분석하기</b>를 누릅니다.</li>
           </ol>
-          <p class="p">유튜브는 다른 사이트가 자막을 직접 가져가는 것을 막고 있어서, 자막은 이렇게 한 번 복사해 넣어야 합니다. 자막이 없는 영상은 쓸 수 없습니다.</p>
+          <div class="row">
+            <button class="btn" data-vid="go">분석하기</button>
+            <button class="btn" data-vid="sample">예시 넣기</button>
+          </div>
         </details>
-        <div class="row" style="margin-top:12px">
-          <button class="btn primary" data-vid="go">분석하기</button>
-          <button class="btn" data-vid="sample">예시 넣기</button>
-          ${last.raw ? `<button class="btn" data-vid="clear">지우기</button>` : ""}
-        </div>
+        ${last.raw ? `<div class="row"><button class="btn sm" data-vid="clear">처음부터 다시</button></div>` : ""}
       </div>`;
   }
 
-  function resultHtml() {
+  function panelHtml() {
     const s = S, L = s.lang;
-    const guess = guessLang(s.lines.map((l) => l.text).join(" "));
-    const timed = s.lines.some((l) => l.t != null);
     const known = s.words.filter((g) => g.hit).length;
+    const saved = s.words.filter((g) => ctx.mine.has(wordInfo(g).w)).length;
     const tabs = [["lines", `문장 ${s.lines.length}`], ["words", `단어 ${s.words.length}`], ["phrases", `표현 ${s.phrases.length}`]];
     const lineHtml = (l, i) => `
       <div class="v-line" data-i="${i}">
         ${l.t != null ? `<button class="v-time" data-vid="seek" data-t="${l.t}" title="이 장면부터 재생">▶ ${fmtTime(l.t)}</button>` : `<span class="v-time none">${i + 1}</span>`}
         <div class="v-body">
           <div class="v-text">${markLine(L, l.text)}</div>
-          <div class="v-tr ${s.tr[i] == null ? "pending" : ""}" data-vtr="${i}">${s.tr[i] != null ? esc(s.tr[i]) : ""}</div>
+          <div class="v-tr ${s.tr[l.text] == null && !noTranslator ? "pending" : ""}" data-text="${esc(l.text)}">${s.tr[l.text] != null ? esc(s.tr[l.text]) : ""}</div>
         </div>
         <div class="v-act">${speakBtn(l.text)}<a class="v-link" href="${esc(gtUrl(L, l.text))}" target="_blank" rel="noopener">번역 ↗</a></div>
       </div>`;
-    const wordRows = s.words.filter((g) => s.filter === "all" || (s.filter === "known" ? g.hit : !g.hit)).map((g) => {
-      const head = g.hit ? g.hit.entry.form : g.forms[0];
+    const rows = s.words.filter((g) => s.filter === "all" || (s.filter === "known" ? g.hit : !g.hit)).map((g) => {
+      const info = wordInfo(g);
       const b0 = !g.hit && basicFor(L).get(g.forms[0]);
       const mean = g.hit ? esc(g.hit.entry.ko) : b0 ? esc(b0) : `<span data-vwtr="${esc(g.key)}">${esc(s.wtr[g.key] || "")}</span>`;
-      const other = g.forms.filter((f) => norm(f) !== norm(head));
+      const other = g.forms.filter((f) => norm(f) !== norm(info.w));
+      const on = ctx.mine.has(info.w);
       return `<tr class="${g.hit ? "vw-in" : ""}">
-        <td class="word">${esc(head)}${g.hit && !g.hit.exact ? ` <small class="p" title="자막에는 변화형으로 나옴">변화형</small>` : ""}${other.length ? `<div class="p">자막: ${esc(other.slice(0, 5).join(", "))}${other.length > 5 ? " …" : ""}</div>` : ""}</td>
+        <td><button class="v-star ${on ? "on" : ""}" data-vid="save" data-key="${esc(g.key)}" title="${on ? "내 단어장에서 빼기" : "내 단어장에 넣기"}">${on ? "★" : "☆"}</button></td>
+        <td class="word">${esc(info.w)}${g.hit && !g.hit.exact ? ` <small class="p" title="자막에는 변화형으로 나옴">변화형</small>` : ""}${other.length ? `<div class="p">자막: ${esc(other.slice(0, 5).join(", "))}${other.length > 5 ? " …" : ""}</div>` : ""}</td>
         <td>${mean}${g.hit ? ` <span class="vw-badge">단어장</span>` : ""}</td>
         <td class="center">${g.n}</td>
-        <td>${speakBtn(head)}<a class="v-link" href="${esc(gtUrl(L, g.forms[0]))}" target="_blank" rel="noopener" title="번역 사이트에서 보기">↗</a></td>
+        <td>${speakBtn(info.w)}<a class="v-link" href="${esc(gtUrl(L, g.forms[0]))}" target="_blank" rel="noopener" title="번역 사이트에서 보기">↗</a></td>
       </tr>`;
     }).join("");
     return `
-      ${guess && guess !== L ? `<div class="tip">이 자막은 ${LANG_NAME[guess]}로 보입니다. <button class="btn sm" data-vid="relang" data-l="${guess}">${LANG_NAME[guess]}로 다시 분석</button></div>` : ""}
+      <div class="v-panel">
+        <div class="row v-tools">
+          ${autoOn ? `<button class="btn sm v-stop" data-vid="stop">⏹ 자동 생성 멈추기</button>` : ""}
+          <button class="btn primary sm" data-vid="translate">🌐 ${hasTranslator() ? "자동 번역" : "번역"}</button>
+          ${s.lines.length ? `<a class="btn sm" href="${esc(gtUrl(L, s.lines.map((l) => l.text).join("\n").slice(0, 4500)))}" target="_blank" rel="noopener">전체 번역 ↗</a>` : ""}
+          ${L === "ru" && s.lines.length ? `<a class="btn sm" href="${esc(papagoUrl(s.lines.map((l) => l.text).join("\n").slice(0, 3000)))}" target="_blank" rel="noopener">파파고 ↗</a>` : ""}
+        </div>
+        <p class="p v-status">${autoOn ? "받아쓰는 중… 영상을 계속 재생하세요" : !hasTranslator() ? "이 브라우저는 자동 번역을 지원하지 않습니다. 문장 옆 '번역 ↗'으로 구글 번역에서 볼 수 있습니다. (Chrome 데스크톱 최신 버전에서는 자동 번역됩니다)" : ""}</p>
+        ${s.lines.length ? `<p class="p">단어장에 있는 단어 ${known}개는 <span class="vw-known">밑줄</span>로 표시 · 내 단어장에 넣은 단어 ${saved}개</p>` : ""}
+        <div class="chips">${tabs.map(([k, t]) => `<button class="chip ${s.tab === k ? "active" : ""}" data-vid="tab" data-k="${k}">${t}</button>`).join("")}</div>
+        ${s.tab === "lines" ? (s.lines.length ? `<div class="v-lines">${s.lines.map(lineHtml).join("")}</div>` : `<p class="p">${autoOn ? "영상을 재생하면 20초 정도마다 자막이 여기에 생깁니다." : "아직 자막이 없습니다."}</p>`) : ""}
+        ${s.tab === "words" ? `
+          <div class="row" style="justify-content:space-between">
+            <div class="chips">${[["all", "전체"], ["known", "단어장에 있는 단어"], ["new", "새 단어"]].map(([k, t]) => `<button class="chip ${s.filter === k ? "active" : ""}" data-vid="filter" data-k="${k}">${t}</button>`).join("")}</div>
+            <div class="row"><button class="btn sm" data-vid="saveall">☆ 보이는 단어 모두 넣기</button><button class="btn sm" data-go="mywords">⭐ 내 단어장 보기</button></div>
+          </div>
+          <p class="p">☆을 누르면 뜻·나온 문장·영상 위치와 함께 <b>내 단어장</b>에 저장됩니다. 대명사·전치사 같은 기본 단어는 뜻이 바로 나오고, 새 단어 뜻은 자동 번역으로 채워집니다(비어 있으면 내 단어장에서 직접 적을 수 있음).</p>
+          <div class="scroll"><table><thead><tr><th></th><th>단어</th><th>뜻</th><th>횟수</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="p">해당하는 단어가 없습니다.</td></tr>`}</tbody></table></div>` : ""}
+        ${s.tab === "phrases" ? (s.phrases.length ? `<ul class="ex-list">${s.phrases.map((p) => `<li>${speakBtn(p.form)}<div><div class="word">${esc(p.form)}</div><div class="p">${esc(p.ko)}</div></div></li>`).join("")}</ul>` : `<p class="p">단어장에 있는 표현(인사말 등)이 이 자막에는 없습니다.</p>`) : ""}
+      </div>`;
+  }
+
+  function resultHtml() {
+    const s = S;
+    const guess = guessLang(s.lines.map((l) => l.text).join(" "));
+    const timed = s.lines.some((l) => l.t != null) || autoOn;
+    return `
+      ${guess && guess !== s.lang && !autoOn ? `<div class="tip">이 자막은 ${LANG_NAME[guess]}로 보입니다. <button class="btn sm" data-vid="relang" data-l="${guess}">${LANG_NAME[guess]}로 다시 분석</button></div>` : ""}
       <div class="v-grid ${s.id ? "" : "noplayer"}">
         ${s.id ? `<div class="v-player"><iframe src="https://www.youtube-nocookie.com/embed/${s.id}?enablejsapi=1&rel=0&playsinline=1${s.start ? "&start=" + s.start : ""}${/^https?:/.test(location.origin) ? "&origin=" + encodeURIComponent(location.origin) : ""}" title="유튜브 영상" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
           ${timed ? `<label class="p v-followlab"><input type="checkbox" class="v-follow" checked> 재생 중인 문장 따라가기</label>` : ""}</div>` : ""}
-        <div class="v-panel">
-          <div class="row v-tools">
-            <button class="btn primary sm" data-vid="translate">${hasTranslator() ? "🌐 자동 번역" : "🌐 번역"}</button>
-            <a class="btn sm" href="${esc(gtUrl(L, s.lines.map((l) => l.text).join("\n").slice(0, 4500)))}" target="_blank" rel="noopener">전체 번역 ↗</a>
-            ${L === "ru" ? `<a class="btn sm" href="${esc(papagoUrl(s.lines.map((l) => l.text).join("\n").slice(0, 3000)))}" target="_blank" rel="noopener">파파고 ↗</a>` : ""}
-            <span class="p">단어장에 있는 단어 ${known}개는 <span class="vw-known">밑줄</span>로 표시 (눌러서 뜻 보기)</span>
-          </div>
-          <p class="p v-status">${hasTranslator() ? "" : "이 브라우저는 자동 번역을 지원하지 않습니다. 문장 옆 '번역 ↗'을 누르면 구글 번역에서 볼 수 있습니다. (Chrome 데스크톱 최신 버전에서는 자동 번역됩니다)"}</p>
-          <div class="chips">${tabs.map(([k, t]) => `<button class="chip ${s.tab === k ? "active" : ""}" data-vid="tab" data-k="${k}">${t}</button>`).join("")}</div>
-          ${s.tab === "lines" ? `<div class="v-lines">${s.lines.map(lineHtml).join("")}</div>` : ""}
-          ${s.tab === "words" ? `
-            <div class="chips">${[["all", "전체"], ["known", "단어장에 있는 단어"], ["new", "새 단어"]].map(([k, t]) => `<button class="chip ${s.filter === k ? "active" : ""}" data-vid="filter" data-k="${k}">${t}</button>`).join("")}</div>
-            <p class="p">자주 나온 순서입니다. 대명사·전치사 같은 기본 단어는 뜻이 바로 나오고, 그 밖의 새 단어 뜻은 자동 번역을 누르면 채워집니다(기계 번역이라 문맥과 다를 수 있음). 뜻이 비어 있으면 ↗로 번역 사이트에서 확인하세요.</p>
-            <div class="scroll"><table><thead><tr><th>단어</th><th>뜻</th><th>횟수</th><th></th></tr></thead><tbody>${wordRows || `<tr><td colspan="4" class="p">해당하는 단어가 없습니다.</td></tr>`}</tbody></table></div>` : ""}
-          ${s.tab === "phrases" ? (s.phrases.length ? `<ul class="ex-list">${s.phrases.map((p) => `<li>${speakBtn(p.form)}<div><div class="word">${esc(p.form)}</div><div class="p">${esc(p.ko)}</div></div></li>`).join("")}</ul>` : `<p class="p">단어장에 있는 표현(인사말 등)이 이 자막에는 없습니다.</p>`) : ""}
-        </div>
+        ${panelHtml()}
       </div>`;
+  }
+
+  // 영상은 그대로 두고 오른쪽 내용만 다시 그린다 (영상이 처음으로 돌아가지 않게)
+  function refreshPanel() {
+    const p = R().querySelector(".v-panel");
+    if (!p || !S) return ctx.render();
+    const box = p.querySelector(".v-lines"), top = box ? box.scrollTop : 0;
+    p.outerHTML = panelHtml();
+    const nb = R().querySelector(".v-lines"); if (nb) nb.scrollTop = top;
+    activeLine = -1;
   }
 
   function view() {
     let last = {};
     try { last = JSON.parse(store.get("video-last") || "{}"); } catch {}
     if (!S && last.raw && last.lang === state.lang) analyze(last.url || "", last.raw, state.lang);
-    if (S && S.lang !== state.lang) S = null;
+    if (S && S.lang !== state.lang && !autoOn) S = null;
     return `
       <h1>영상으로 배우기</h1>
-      <p class="sub">유튜브 영상의 ${LANG_NAME[state.lang]} 자막을 넣으면 문장마다 한국어 번역, 들어간 단어와 뜻, 단어장에 있는 표현을 정리해 줍니다.</p>
+      <p class="sub">유튜브 영상을 넣으면 ${LANG_NAME[state.lang]} 자막을 만들고, 문장마다 한국어 번역과 들어간 단어·뜻을 정리합니다. 마음에 드는 단어는 ☆로 <b>내 단어장</b>에 모아 플래시카드·퀴즈로 복습하세요.</p>
       <div class="v-root">
-        ${inputCard(S ? { url: S.url, raw: last.raw } : last)}
-        ${S ? (S.lines.length ? resultHtml() : `<div class="tip">자막에서 문장을 찾지 못했습니다. 스크립트를 복사해 붙여 넣었는지 확인해 주세요.</div>`) : ""}
+        ${inputCard(S ? { url: S.url, raw: S.lines.length ? toRaw(S.lines) : last.raw } : last)}
+        ${S ? (S.lines.length || autoOn || S.id ? resultHtml() : `<div class="tip">자막에서 문장을 찾지 못했습니다. 스크립트를 복사해 붙여 넣었는지 확인해 주세요.</div>`) : ""}
       </div>`;
   }
-
-  function rerender() { ctx.render(); }
 
   function mount(app) {
     const root = app.querySelector(".v-root");
@@ -342,37 +422,50 @@ window.VideoStudy = function (ctx) {
     iframe = root.querySelector(".v-player iframe");
     activeLine = -1;
     if (iframe) iframe.addEventListener("load", () => {
-      // 재생 시간을 계속 알려 달라고 요청
+      // 재생 시간·상태를 계속 알려 달라고 요청
       iframe.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
     });
     root.addEventListener("click", (e) => {
+      const w = e.target.closest(".vw-known[title]");
+      if (w) toast(w.title); // 휴대폰에서는 말풍선이 안 뜨므로
       const b = e.target.closest("[data-vid]");
       if (!b) return;
       const a = b.dataset.vid;
+      const url = () => root.querySelector(".v-url").value.trim();
+      if (a === "auto") return autoStart(root, url());
+      if (a === "stop") return AutoCaption.stop("멈춤");
       if (a === "go" || a === "sample" || a === "relang") {
-        if (a === "sample") { root.querySelector(".v-raw").value = SAMPLE[state.lang]; }
+        if (autoOn) return toast("자막 자동 생성 중에는 먼저 멈춰 주세요.");
+        if (a === "sample") root.querySelector(".v-raw").value = SAMPLE[state.lang];
         if (a === "relang") { state.lang = b.dataset.l; store.set("lang", state.lang); }
-        const url = root.querySelector(".v-url").value.trim(), raw = root.querySelector(".v-raw").value;
+        const raw = root.querySelector(".v-raw").value;
         if (!raw.trim()) return toast("자막(스크립트)을 붙여 넣어 주세요.");
-        if (url && !videoId(url)) toast("유튜브 주소를 알아보지 못했습니다. 자막만 분석합니다.");
-        const prevTr = S && S.lang === state.lang && S.lines.map((l) => l.text).join("\n") === parseTranscript(raw).map((l) => l.text).join("\n") ? S : null;
-        analyze(url, raw, state.lang);
-        if (prevTr) { S.tr = prevTr.tr; S.wtr = prevTr.wtr; }
-        rerender();
-        // 분석 버튼을 누른 김에 번역도 바로 시작 (브라우저 내장 번역이 있을 때)
+        if (url() && !videoId(url())) toast("유튜브 주소를 알아보지 못했습니다. 자막만 분석합니다.");
+        const sameVideo = S && S.id === videoId(url()) && S.lang === state.lang;
+        analyze(url(), raw, state.lang);
+        if (sameVideo && R().querySelector(".v-panel")) refreshPanel(); else ctx.render();
         if (hasTranslator()) translateAll();
         return;
       }
-      if (a === "clear") { S = null; store.set("video-last", "{}"); return rerender(); }
+      if (a === "clear") { if (autoOn) AutoCaption.stop("멈춤"); S = null; store.set("video-last", "{}"); return ctx.render(); }
       if (a === "seek") return seek(Number(b.dataset.t));
       if (a === "translate") return translateAll();
-      if (a === "tab") { S.tab = b.dataset.k; return rerender(); }
-      if (a === "filter") { S.filter = b.dataset.k; return rerender(); }
-    });
-    // 밑줄 단어를 누르면 뜻을 잠깐 보여 준다 (휴대폰에서는 말풍선이 안 뜨므로)
-    root.addEventListener("click", (e) => {
-      const w = e.target.closest(".vw-known[title]");
-      if (w) toast(w.title);
+      if (a === "tab") { S.tab = b.dataset.k; return refreshPanel(); }
+      if (a === "filter") { S.filter = b.dataset.k; return refreshPanel(); }
+      if (a === "save") {
+        const g = S.words.find((x) => x.key === b.dataset.key);
+        if (!g) return;
+        const info = wordInfo(g);
+        if (ctx.mine.has(info.w)) { ctx.mine.remove(info.w); toast(`내 단어장에서 뺐습니다: ${info.w.replace(ACUTE, "")}`); }
+        else { ctx.mine.add(info); toast(`내 단어장에 넣었습니다: ${info.w.replace(ACUTE, "")}${info.ko ? " — " + info.ko : ""}`); }
+        return refreshPanel();
+      }
+      if (a === "saveall") {
+        const list = S.words.filter((g) => S.filter === "all" || (S.filter === "known" ? g.hit : !g.hit)).map(wordInfo).filter((i) => !ctx.mine.has(i.w));
+        list.forEach((i) => ctx.mine.add(i));
+        toast(list.length ? `${list.length}개 단어를 내 단어장에 넣었습니다.` : "이미 모두 들어 있습니다.");
+        return refreshPanel();
+      }
     });
   }
 

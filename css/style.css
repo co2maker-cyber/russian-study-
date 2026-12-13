@@ -306,3 +306,14 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
   .v-player { position: static; }
   .v-lines { max-height: none; }
 }
+.v-auto { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; }
+.v-auto .p { margin: 8px 0 0; }
+.v-model { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; }
+.v-help .row { margin-top: 8px; }
+.v-help textarea { margin-top: 8px; }
+.v-stop { border-color: var(--bad); color: var(--bad); }
+.v-star { border: 0; background: transparent; font-size: 1.25rem; cursor: pointer; color: var(--muted); padding: 2px 6px; }
+.v-star.on { color: #f2b01e; }
+.mine-ko { width: 100%; min-width: 120px; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
+.mine-table td { vertical-align: top; }
+.nowrap { white-space: nowrap; }

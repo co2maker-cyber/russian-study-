@@ -31,7 +31,25 @@
 
   // 모든 단어를 {id, cat, ...} 형태로 펼치기
   const allWords = () => CATEGORIES.flatMap((c) => c.words.map((w, i) => ({ ...w, id: `${c.id}:${i}`, cat: c.id })));
-  const wordsFor = (cat) => (cat === "all" ? allWords() : allWords().filter((w) => w.cat === cat));
+  // ---------- 내 단어장 (영상에서 모은 단어) ----------
+  // { id, w(단어, 강세 포함 가능), ko(뜻), ex(나온 문장), exKo, vid(유튜브 id), t(초), added }
+  const mineKey = (lang = state.lang) => `mywords-${lang}`;
+  const getMine = (lang = state.lang) => { try { return JSON.parse(store.get(mineKey(lang)) || "[]"); } catch { return []; } };
+  const setMine = (list, lang = state.lang) => store.set(mineKey(lang), JSON.stringify(list));
+  const mineNorm = (w) => String(w).toLowerCase().replace(/\u0301/g, "").replace(/ё/g, "е");
+  const mine = {
+    has: (w) => getMine().some((m) => mineNorm(m.w) === mineNorm(w)),
+    add(info) {
+      const list = getMine();
+      if (list.some((m) => mineNorm(m.w) === mineNorm(info.w))) return;
+      list.unshift({ ...info, id: "m:" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), added: Date.now() });
+      setMine(list);
+    },
+    remove(w) { setMine(getMine().filter((m) => mineNorm(m.w) !== mineNorm(w))); },
+  };
+  // 플래시카드·퀴즈·발음 연습에서 쓰는 단어 모양으로
+  const mineWords = () => getMine().map((m) => ({ ko: m.ko || "(뜻을 적어 주세요)", ru: m.w, uk: m.w, ruP: "", ukP: "", id: m.id, cat: "mine", mine: m }));
+  const wordsFor = (cat) => (cat === "mine" ? mineWords() : cat === "all" ? allWords() : allWords().filter((w) => w.cat === cat));
   const term = (w) => w[state.lang];
 
   // ---------- 강세 ----------
@@ -142,8 +160,41 @@
   const slowBtn = (text) => `<button class="speak" data-speak="${esc(plain(text))}" data-rate="0.55" aria-label="느리게 듣기" title="느리게 듣기">🐢</button>`;
 
   // ---------- 화면 ----------
-  const video = window.VideoStudy ? VideoStudy({ state, store, esc, speakBtn, toast, LANG_NAME, allWords, render: () => render() }) : null;
+  const video = window.VideoStudy ? VideoStudy({ state, store, esc, speakBtn, toast, LANG_NAME, allWords, mine, render: () => render() }) : null;
+  const ytLink = (m) => `https://www.youtube.com/watch?v=${encodeURIComponent(m.vid)}${m.t != null ? "&t=" + m.t + "s" : ""}`;
+  const fmtSec = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
   const views = {
+    mywords() {
+      const list = getMine();
+      const withKo = list.filter((m) => m.ko).length;
+      return `
+        <h1>⭐ 내 단어장 <small class="sub">${LANG_NAME[state.lang]} ${list.length}개</small></h1>
+        <p class="sub">영상으로 배우기에서 ☆을 눌러 모은 단어입니다. 뜻은 눌러서 고칠 수 있고, 나온 문장과 영상 위치도 함께 저장됩니다.</p>
+        ${list.length ? `
+          <div class="row" style="margin-bottom:14px">
+            <button class="btn primary" data-mine-go="cards">🃏 플래시카드</button>
+            <button class="btn" data-mine-go="quiz" ${withKo >= 4 ? "" : "disabled title=\"뜻이 있는 단어가 4개 이상 필요합니다\""}>✅ 퀴즈</button>
+            <button class="btn" data-mine-go="practice">🎤 발음 연습</button>
+            <button class="btn" data-mine-csv>⬇ 내보내기(CSV)</button>
+            <button class="btn" data-mine-clear>모두 지우기</button>
+          </div>
+          <div class="scroll"><table class="mine-table">
+            <thead><tr><th>단어</th><th>뜻</th><th>나온 문장</th><th></th></tr></thead>
+            <tbody>${list.map((m) => `
+              <tr>
+                <td class="word">${fmt(m.w)}</td>
+                <td><input class="mine-ko" data-mine-id="${esc(m.id)}" value="${esc(m.ko || "")}" placeholder="뜻 적기"></td>
+                <td>${m.ex ? `<div>${esc(m.ex)}</div>${m.exKo ? `<div class="p">${esc(m.exKo)}</div>` : ""}` : ""}
+                  ${m.vid ? `<a class="v-link" href="${esc(ytLink(m))}" target="_blank" rel="noopener">▶ 영상${m.t != null ? " " + fmtSec(m.t) : ""}</a>` : ""}</td>
+                <td class="nowrap">${speakBtn(m.w)}<button class="known-btn" data-mine-del="${esc(m.id)}" title="빼기">✕</button></td>
+              </tr>`).join("")}</tbody>
+          </table></div>` : `
+          <div class="card center">
+            <p>아직 모은 단어가 없습니다.</p>
+            <p class="p">유튜브 영상을 넣고 단어 목록에서 ☆을 눌러 보세요.</p>
+            <button class="btn primary" data-go="video">🎬 영상으로 배우기</button>
+          </div>`}`;
+    },
     video() { return video ? video.view() : "<p>영상 기능을 불러오지 못했습니다.</p>"; },
     home() {
       const known = getKnown();
@@ -160,7 +211,8 @@
         ["proverb", "📜", "명언 · 속담", "듣고 따라 말하기"],
         ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
         ["compare", "⚖️", "러↔우 비교", "두 언어의 차이점"],
-        ["video", "🎬", "영상으로 배우기", "유튜브 자막 번역 · 단어 · 문장"],
+        ["video", "🎬", "영상으로 배우기", "자막 자동 생성 · 번역 · 단어"],
+        ["mywords", "⭐", "내 단어장", `영상에서 모은 단어 ${getMine().length}개`],
       ];
       return `
         <h1>${LANG_NAME[state.lang]} 공부를 시작해요</h1>
@@ -798,7 +850,8 @@
   }
 
   function catChips() {
-    const chips = [{ id: "all", name: "전체", icon: "📚" }, ...CATEGORIES];
+    const n = getMine().length;
+    const chips = [{ id: "all", name: "전체", icon: "📚" }, ...(n ? [{ id: "mine", name: `내 단어장 ${n}`, icon: "⭐" }] : []), ...CATEGORIES];
     return `<div class="chips">${chips.map((c) => `<button class="chip ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.icon} ${c.name}</button>`).join("")}</div>`;
   }
 
@@ -887,8 +940,8 @@
   }
 
   function startQuiz() {
-    const pool = wordsFor(state.cat);
-    const everything = allWords();
+    const pool = wordsFor(state.cat).filter((w) => !w.mine || w.mine.ko);
+    const everything = state.cat === "mine" ? [...pool, ...allWords()] : allWords();
     const picks = shuffle(pool).slice(0, Math.min(10, pool.length));
     const items = picks.map((w) => {
       // 오답 보기: 같은 주제에서 우선 뽑고, 부족하면 전체에서
@@ -953,11 +1006,22 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
+    const t = e.target.closest("[data-speak],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
     if (!t) return;
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
+    if (d.mineGo) { state.cat = "mine"; state.cards = null; state.quiz = null; state.practice = null; return go(d.mineGo); }
+    if (d.mineDel) { setMine(getMine().filter((m) => m.id !== d.mineDel)); return render(); }
+    if (d.mineClear != null) { if (confirm(`${LANG_NAME[state.lang]} 내 단어장을 모두 지울까요?`)) { setMine([]); render(); } return; }
+    if (d.mineCsv != null) {
+      const q = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+      const rows = [["단어", "뜻", "나온 문장", "문장 뜻", "영상"], ...getMine().map((m) => [m.w.replace(/\u0301/g, ""), m.ko, m.ex, m.exKo, m.vid ? ytLink(m) : ""])];
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" }));
+      a.download = `내단어장-${state.lang}.csv`; a.click();
+      return;
+    }
     if (d.say) return speak(d.say);
     if (d.mic === "start") return startRec(d.key);
     if (d.mic === "stop") { clearTimers(); try { rec?.stop(); } catch {} return; }
@@ -1074,6 +1138,14 @@
       else FX.fail(it.dir === "toKo" ? it.w.ko : plain(term(it.w)), { el: ".option.wrong" });
       if (it.dir === "fromKo") speak(plain(term(it.w)));
     }
+  });
+
+  // 내 단어장 뜻 고치기
+  app.addEventListener("change", (e) => {
+    const inp = e.target.closest(".mine-ko");
+    if (!inp) return;
+    const list = getMine(), m = list.find((x) => x.id === inp.dataset.mineId);
+    if (m) { m.ko = inp.value.trim(); setMine(list); toast("뜻을 저장했습니다."); }
   });
 
   document.addEventListener("keydown", (e) => {
