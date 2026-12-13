@@ -47,6 +47,43 @@
     },
     remove(w) { setMine(getMine().filter((m) => mineNorm(m.w) !== mineNorm(w))); },
   };
+  // ---------- 내 단어장 복습 기록·진도 ----------
+  // 단어마다 stats = { n: 복습 횟수, r: 맞힌 횟수, lv: 익힘 단계 0~5, last: 마지막 복습 시각, by: { 퀴즈 종류: [맞음,틀림] } }
+  // 맞히면 단계 +1, 틀리면 -2. 단계가 높을수록 다음 복습까지 간격이 길어진다 (간격 반복).
+  const REVIEW_DAYS = [0, 1, 2, 4, 7, 14];
+  const KIND_NAME = { quiz: "퀴즈", listen: "듣기", speak: "말하기", write: "쓰기", sentence: "문장" };
+  const logKey = (lang = state.lang) => `minelog-${lang}`;
+  const getLog = (lang = state.lang) => { try { return JSON.parse(store.get(logKey(lang)) || "{}"); } catch { return {}; } };
+  const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  function review(id, ok, kind) {
+    const list = getMine(), m = list.find((x) => x.id === id);
+    if (!m) return;
+    const st = m.stats || (m.stats = { n: 0, r: 0, lv: 0, last: 0, by: {} });
+    st.n++; if (ok) st.r++;
+    st.lv = ok ? Math.min(5, st.lv + 1) : Math.max(0, st.lv - 2);
+    st.last = Date.now();
+    const b = st.by[kind] || (st.by[kind] = [0, 0]); b[ok ? 0 : 1]++;
+    setMine(list);
+    const log = getLog(), k = dayKey(), e = log[k] || (log[k] = { n: 0, r: 0 });
+    e.n++; if (ok) e.r++;
+    const keys = Object.keys(log).sort();
+    for (const old of keys.slice(0, Math.max(0, keys.length - 120))) delete log[old]; // 최근 120일만 보관
+    store.set(logKey(), JSON.stringify(log));
+  }
+  const mineStatus = (m) => { const st = m.stats; return !st || !st.n ? "new" : st.lv >= 5 ? "mastered" : st.lv >= 3 ? "familiar" : "learning"; };
+  const STATUS_NAME = { mastered: "외움", familiar: "익숙함", learning: "학습 중", new: "새 단어" };
+  const isDue = (m) => { const st = m.stats; return !st || !st.n || (Date.now() - st.last) / 864e5 >= REVIEW_DAYS[st.lv]; };
+  // 퀴즈에 낼 단어: 복습할 때가 된 단어 → 익힘 단계 낮은 단어 순 (같으면 무작위)
+  const reviewRank = (m) => (isDue(m) ? 0 : 10) + (m.stats ? m.stats.lv : 0);
+  const pickReview = (n) => shuffle(getMine()).sort((a, b) => reviewRank(a) - reviewRank(b)).slice(0, n);
+  function studyStreak() {
+    const log = getLog(); let d = new Date(), n = 0;
+    if (!log[dayKey(d)]) d.setDate(d.getDate() - 1); // 오늘 아직 안 했으면 어제부터 센다
+    while (log[dayKey(d)] && log[dayKey(d)].n) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  const agoText = (t) => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "오늘" : d === 1 ? "어제" : `${d}일 전`; };
+
   // 플래시카드·퀴즈·발음 연습에서 쓰는 단어 모양으로
   const mineWords = () => getMine().map((m) => ({ ko: m.ko || "(뜻을 적어 주세요)", ru: m.w, uk: m.w, ruP: "", ukP: "", id: m.id, cat: "mine", mine: m }));
   const wordsFor = (cat) => (cat === "mine" ? mineWords() : cat === "all" ? allWords() : allWords().filter((w) => w.cat === cat));
@@ -165,11 +202,16 @@
   const fmtSec = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
   const views = {
     mywords() {
-      const list = getMine();
-      const withKo = list.filter((m) => m.ko).length;
+      const all = getMine();
+      const sort = state.mineSort || "added";
+      const list = sort === "due" ? shuffle(all).sort((a, b) => reviewRank(a) - reviewRank(b))
+        : sort === "weak" ? [...all].sort((a, b) => (a.stats ? a.stats.r / a.stats.n : -1) - (b.stats ? b.stats.r / b.stats.n : -1))
+        : all;
+      const withKo = all.filter((m) => m.ko).length;
       return `
-        <h1>⭐ 내 단어장 <small class="sub">${LANG_NAME[state.lang]} ${list.length}개</small></h1>
+        <h1>⭐ 내 단어장 <small class="sub">${LANG_NAME[state.lang]} ${all.length}개</small></h1>
         <p class="sub">영상으로 배우기에서 ☆을 눌러 모은 단어입니다. 뜻은 눌러서 고칠 수 있고, 나온 문장과 영상 위치도 함께 저장됩니다.</p>
+        ${all.length ? progressPanel(all) : ""}
         ${list.length ? `
           <div class="row" style="margin-bottom:14px">
             <button class="btn primary" data-mine-go="cards">🃏 플래시카드</button>
@@ -182,12 +224,14 @@
             <button class="btn" data-mine-csv>⬇ 내보내기(CSV)</button>
             <button class="btn" data-mine-clear>모두 지우기</button>
           </div>
+          <div class="chips">${[["added", "최근 넣은 순"], ["due", "복습할 순"], ["weak", "많이 틀린 순"]].map(([k, t]) => `<button class="chip ${sort === k ? "active" : ""}" data-mine-sort="${k}">${t}</button>`).join("")}</div>
           <div class="scroll"><table class="mine-table">
-            <thead><tr><th>단어</th><th>뜻</th><th>나온 문장</th><th></th></tr></thead>
+            <thead><tr><th>단어</th><th>뜻</th><th>진도</th><th>나온 문장</th><th></th></tr></thead>
             <tbody>${list.map((m) => `
               <tr>
                 <td class="word">${fmt(m.w)}</td>
                 <td><input class="mine-ko" data-mine-id="${esc(m.id)}" value="${esc(m.ko || "")}" placeholder="뜻 적기"></td>
+                <td class="mine-prog">${wordProgress(m)}</td>
                 <td>${m.ex ? `<div>${esc(m.ex)}</div>${m.exKo ? `<div class="p">${esc(m.exKo)}</div>` : ""}` : ""}
                   ${m.vid ? `<a class="v-link" href="${esc(ytLink(m))}" target="_blank" rel="noopener">▶ 영상${m.t != null ? " " + fmtSec(m.t) : ""}</a>` : ""}</td>
                 <td class="nowrap">${speakBtn(m.w)}<button class="known-btn" data-mine-del="${esc(m.id)}" title="빼기">✕</button></td>
@@ -385,7 +429,7 @@
         ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
         ["compare", "⚖️", "러↔우 비교", "두 언어의 차이점"],
         ["video", "🎬", "영상으로 배우기", "자막 자동 생성 · 번역 · 단어"],
-        ["mywords", "⭐", "내 단어장", `영상에서 모은 단어 ${getMine().length}개`],
+        ["mywords", "⭐", "내 단어장", getMine().length ? `${getMine().length}개 · 오늘 복습 ${getMine().filter(isDue).length}개` : "영상에서 모은 단어"],
       ];
       return `
         <h1>${LANG_NAME[state.lang]} 공부를 시작해요</h1>
@@ -1053,7 +1097,7 @@
     const tokens = tokenize(term(st.list[st.i]));
     let order = shuffle(tokens);
     for (let k = 0; k < 5 && tokens.length > 1 && order.join(" ") === tokens.join(" "); k++) order = shuffle(tokens);
-    Object.assign(st, { tiles: order, picked: [], checked: null, reveal: false });
+    Object.assign(st, { tiles: order, picked: [], checked: null, reveal: false, logged: false });
   }
 
   function catChips() {
@@ -1149,7 +1193,7 @@
   function startQuiz() {
     const pool = wordsFor(state.cat).filter((w) => !w.mine || w.mine.ko);
     const everything = state.cat === "mine" ? [...pool, ...allWords()] : allWords();
-    const picks = shuffle(pool).slice(0, Math.min(10, pool.length));
+    const picks = (state.cat === "mine" ? shuffle(pool).sort((a, b) => reviewRank(a.mine) - reviewRank(b.mine)) : shuffle(pool)).slice(0, Math.min(10, pool.length));
     const items = picks.map((w) => {
       // 오답 보기: 같은 주제에서 우선 뽑고, 부족하면 전체에서
       const sameCat = everything.filter((o) => o.cat === w.cat && o.id !== w.id);
@@ -1158,6 +1202,50 @@
       return { w, dir: Math.random() < 0.5 ? "toKo" : "fromKo", opts: shuffle([w, ...distractors]), answered: null, ok: false };
     });
     state.quiz = { lang: state.lang, items, i: 0, score: 0 };
+  }
+
+  // ---------- 내 단어장 진도 표시 ----------
+  // 익힘 단계 색: 한 가지 파랑의 밝기 단계 (학습 중 → 익숙함 → 외움), 새 단어는 회색
+  function progressPanel(all) {
+    const order = ["mastered", "familiar", "learning", "new"];
+    const count = Object.fromEntries(order.map((k) => [k, all.filter((m) => mineStatus(m) === k).length]));
+    const due = all.filter(isDue).length;
+    const log = getLog(), today = log[dayKey()] || { n: 0, r: 0 };
+    const tot = Object.values(log).reduce((a, e) => ({ n: a.n + e.n, r: a.r + e.r }), { n: 0, r: 0 });
+    const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 13 + i); const e = log[dayKey(d)] || { n: 0, r: 0 }; return { d, ...e }; });
+    const max = Math.max(1, ...days.map((x) => x.n));
+    const seg = order.filter((k) => count[k]).map((k) => `<span class="seg st-${k}" style="flex:${count[k]}" title="${STATUS_NAME[k]} ${count[k]}개"></span>`).join("");
+    const pct = Math.round((count.mastered / all.length) * 100);
+    return `
+      <div class="card mine-progress">
+        <div class="mp-top">
+          <div class="mp-hero"><div class="mp-num">${pct}<small>%</small></div><div class="p">외운 단어 ${count.mastered} / ${all.length}</div></div>
+          <div class="mp-stats">
+            <div><b>${due}</b><span class="p">오늘 복습할 단어</span></div>
+            <div><b>${studyStreak()}일</b><span class="p">🔥 연속 학습</span></div>
+            <div><b>${today.n}</b><span class="p">오늘 푼 문제</span></div>
+            <div><b>${tot.n ? Math.round((tot.r / tot.n) * 100) + "%" : "—"}</b><span class="p">정답률 (총 ${tot.n}문제)</span></div>
+          </div>
+        </div>
+        <div class="segbar" role="img" aria-label="${order.map((k) => `${STATUS_NAME[k]} ${count[k]}개`).join(", ")}">${seg}</div>
+        <div class="mp-legend">${order.map((k) => `<span><i class="sw st-${k}"></i>${STATUS_NAME[k]} ${count[k]}</span>`).join("")}</div>
+        <div class="mp-chart-head"><b>최근 14일 복습</b><span class="p">막대에 손가락이나 마우스를 올리면 날짜별 기록이 보입니다</span></div>
+        <div class="mp-chart" role="list">
+          ${days.map((x, i) => `<div class="mp-col" role="listitem" tabindex="0" data-tip="${x.d.getMonth() + 1}월 ${x.d.getDate()}일 · ${x.n ? `${x.n}문제, ${x.r}개 맞힘` : "복습 안 함"}" aria-label="${x.d.getMonth() + 1}월 ${x.d.getDate()}일 ${x.n}문제 중 ${x.r}개 맞힘">
+              ${i === 13 && x.n ? `<span class="mp-cap">${x.n}</span>` : ""}
+              <span class="mp-bar ${x.n ? "" : "zero"}" style="height:${x.n ? Math.max(6, (x.n / max) * 100) : 0}%"></span>
+              <span class="mp-day ${i === 13 ? "today" : ""}">${i === 13 ? "오늘" : x.d.getDate()}</span></div>`).join("")}
+        </div>
+        <p class="p" style="margin:10px 0 0">퀴즈를 시작하면 <b>복습할 때가 된 단어</b>와 자주 틀린 단어가 먼저 나옵니다. 맞히면 단계가 오르고 다음 복습까지 간격이 1·2·4·7·14일로 늘어납니다.</p>
+      </div>`;
+  }
+  function wordProgress(m) {
+    const st = m.stats, k = mineStatus(m);
+    const dots = [...Array(5)].map((_, i) => `<i class="${st && i < st.lv ? "on st-" + k : ""}"></i>`).join("");
+    const by = st ? Object.entries(st.by).map(([kk, [r, w]]) => `${KIND_NAME[kk] || kk} ${r}/${r + w}`).join(" · ") : "";
+    return `<div class="lv" title="익힘 단계 ${st ? st.lv : 0}/5">${dots}</div>
+      <div class="p">${STATUS_NAME[k]}${st && st.n ? ` · ${st.r}/${st.n} 맞힘 · ${agoText(st.last)}` : ""}${isDue(m) && st && st.n ? ` <span class="due-badge">복습</span>` : ""}</div>
+      ${by ? `<div class="p mp-by">${esc(by)}</div>` : ""}`;
   }
 
   // ---------- 내 단어장 듣기 퀴즈 ----------
@@ -1171,7 +1259,7 @@
       for (const x of pool) { const k = mineNorm(x[key]); if (!seen.has(k)) { seen.add(k); out.push(x); } if (out.length === 3) break; }
       return shuffle([m, ...out]);
     };
-    const items = shuffle(list).slice(0, 10).map((m) => {
+    const items = pickReview(10).map((m) => {
       const canScene = m.vid && m.t != null && m.ex;
       const type = canScene && Math.random() < 0.6 ? "scene" : m.ko && Math.random() < 0.6 ? "ko" : "w";
       return { m, type, opts: pick(m, type === "ko" ? "ko" : "w"), answered: null, ok: false };
@@ -1187,7 +1275,7 @@
   // ---------- 내 단어장 말하기 퀴즈 ----------
   function startMineSpeak() {
     const sents = new Map(mineSentences().filter((x) => tokenize(x.ru).length <= 8).map((x) => [x.mine.id, x]));
-    const items = shuffle(getMine()).slice(0, 10).map((m) => {
+    const items = pickReview(10).map((m) => {
       const types = ["listen"];
       if (m.ko) types.push("recall", "recall");
       const sx = sents.get(m.id);
@@ -1232,7 +1320,7 @@
   const canHear = (w) => hasClip(state.lang, fnv1a(audioKey(w))) || !!pickVoice(state.lang);
   function startMineWrite() {
     const sents = new Map(mineSentences().map((x) => [x.mine.id, x]));
-    const items = shuffle(getMine()).slice(0, 10).map((m) => {
+    const items = pickReview(10).map((m) => {
       const types = [];
       if (m.ko) types.push("recall", "recall");
       if (canHear(m.w)) types.push("dict");
@@ -1265,6 +1353,7 @@
     it.ok = !giveup && given === it.answer;
     it.half = !it.ok && it.type === "blank" && given === wNorm(it.m.w);
     it.diff = spellDiff(it.show, given);
+    review(it.m.id, it.ok, "write");
     render();
     if (it.ok) FX.success({ el: ".mwq-input" }); else FX.fail(plain(it.show), { el: ".mwq-input" });
     speak(it.show);
@@ -1323,11 +1412,12 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-mwq],[data-kb],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
+    const t = e.target.closest("[data-speak],[data-mine-sort],[data-mwq],[data-kb],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
     if (!t) return;
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
+    if (d.mineSort) { state.mineSort = d.mineSort; return render(); }
     if (d.mineGo === "mywrite") { startMineWrite(); go("mywrite"); return mwqAutoplay(); }
     if (d.mwq === "start") { startMineWrite(); render(); return mwqAutoplay(); }
     if (d.mwq === "check") return mwqCheck(false);
@@ -1351,7 +1441,10 @@
     if (d.mineGo === "myspeak") { startMineSpeak(); go("myspeak"); return msqAutoplay(); }
     if (d.msq === "start") { startMineSpeak(); render(); return msqAutoplay(); }
     if (d.msq === "reveal") { state.msq.items[state.msq.i].revealed = true; return render(); }
-    if (d.msq === "next") { resetRec(); state.msq.i++; render(); window.scrollTo(0, 0); return msqAutoplay(); }
+    if (d.msq === "next") {
+      const it = state.msq.items[state.msq.i];
+      if (!it.logged && (it.best != null || it.revealed)) { it.logged = true; review(it.m.id, it.best >= 70, "speak"); }
+      resetRec(); state.msq.i++; render(); window.scrollTo(0, 0); return msqAutoplay(); }
     if (d.mineGo === "mylisten") { startMineListen(); go("mylisten"); return mlqAutoplay(); }
     if (d.mlq === "start") { startMineListen(); render(); return mlqAutoplay(); }
     if (d.mlq === "next") { state.mlq.i++; render(); window.scrollTo(0, 0); return mlqAutoplay(); }
@@ -1366,6 +1459,7 @@
       it.answered = Number(d.mlopt);
       it.ok = it.opts[it.answered].id === it.m.id;
       if (it.ok) state.mlq.score++;
+      review(it.m.id, it.ok, "listen");
       render();
       if (it.ok) FX.success({ el: ".option.correct" });
       else FX.fail(it.type === "ko" ? it.m.ko : plain(it.m.w), { el: ".option.wrong" });
@@ -1402,6 +1496,8 @@
       if (d.sent === "clear") { st.picked = []; st.checked = null; }
       if (d.sent === "check") {
         st.checked = st.picked.map((ti) => st.tiles[ti]).join(" ") === tokens.join(" ");
+        const cur = st.list[st.i];
+        if (cur.mine && !st.logged && !st.reveal) { st.logged = true; review(cur.mine.id, st.checked, "sentence"); }
         if (st.checked) { st.solved.add(`${state.lang}:${st.list[st.i].ru}`); const tx = plain(term(st.list[st.i])); setTimeout(() => speak(tx), 600); }
       }
       if (d.sent === "hint") {
@@ -1415,7 +1511,11 @@
         }
         st.checked = null;
       }
-      if (d.sent === "reveal") st.reveal = true;
+      if (d.sent === "reveal") {
+        st.reveal = true;
+        const cur = st.list[st.i];
+        if (cur.mine && !st.logged) { st.logged = true; review(cur.mine.id, false, "sentence"); }
+      }
       if (d.sent === "next" && st.i < st.list.length - 1) { st.i++; newPuzzle(); }
       if (d.sent === "prev" && st.i > 0) { st.i--; newPuzzle(); }
       render();
@@ -1494,6 +1594,7 @@
       it.answered = Number(d.opt);
       it.ok = it.opts[it.answered].id === it.w.id;
       if (it.ok) state.quiz.score++;
+      if (it.w.mine) review(it.w.mine.id, it.ok, "quiz");
       render();
       if (it.ok) FX.success({ el: ".option.correct" });
       else FX.fail(it.dir === "toKo" ? it.w.ko : plain(term(it.w)), { el: ".option.wrong" });
