@@ -121,7 +121,7 @@ def main():
     ap.add_argument("texts")
     ap.add_argument("--silero", default="v5_ru.pt", help="Silero 러시아어 모델 파일")
     ap.add_argument("--ru-voice", default="kseniya")
-    ap.add_argument("--uk-voice", default="Гаська Шиян")
+    ap.add_argument("--uk-voice", default="Speaker_11")
     ap.add_argument("--uk-speed", type=float, default=0.92)
     ap.add_argument("--out", default=os.path.join(ROOT, "audio"))
     ap.add_argument("--manifest", default=os.path.join(ROOT, "js", "audio-manifest.js"))

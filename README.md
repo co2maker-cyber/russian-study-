@@ -16,7 +16,7 @@
 - **명언·속담**: 언어별 속담과 명언, 직역·뜻, 🐢 느린 듣기, 따라 말하기
 - **문법 강의**: 명사의 성, 인칭대명사, 동사 현재형, 복수형, 격 변화, 소유 표현, 부정·의문문 7강 (언어별 설명·예문·확인 문제)
 - **러↔우 비교**: 발음·철자 차이 설명과 단어 비교표
-- 🔊 발음 듣기: 신경망 음성(Piper)으로 미리 합성해 둔 MP3를 재생합니다. 강세 표시대로 읽고, 기기·브라우저와 상관없이 같은 소리가 납니다. 파일이 없는 문구만 브라우저 음성 합성(Web Speech API)으로 읽으며, 이때는 기기에 설치된 음성 가운데 자연스러운 것을 먼저 고릅니다.
+- 🔊 발음 듣기: 신경망 음성(러시아어 Silero, 우크라이나어 HolosTTS)으로 미리 합성해 둔 MP3를 재생합니다. 강세 표시대로 읽고, 기기·브라우저와 상관없이 같은 소리가 납니다. 파일이 없는 문구만 브라우저 음성 합성(Web Speech API)으로 읽으며, 이때는 기기에 설치된 음성 가운데 자연스러운 것을 먼저 고릅니다.
 
 ## 실행
 `index.html`을 브라우저로 열면 됩니다. 또는:
@@ -53,19 +53,19 @@ tools/          음성 생성 스크립트
 단어·문장을 추가하거나 고쳤으면 음성도 다시 만들어야 합니다 (없는 문구는 브라우저 음성으로 읽습니다).
 
 ```bash
-python3 -m venv tts && tts/bin/pip install piper-tts
-# 모델(.onnx, .onnx.json)을 https://huggingface.co/rhasspy/piper-voices 에서 models/ 로 내려받기
-#   ru/ru_RU/dmitri/medium, uk/uk_UA/mykyta/high
+python3 -m venv tts
+tts/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+tts/bin/pip install numpy scipy holos-tts-onnx git+https://github.com/patriotyk/ipa-uk.git
+curl -O https://models.silero.ai/models/tts/ru/v5_ru.pt
 node tools/list_texts.js > texts.json
-tts/bin/python tools/gen_audio.py texts.json --models models
+tts/bin/python tools/gen_audio.py texts.json --silero v5_ru.pt
 ```
 
 새 문구만 합성하고, 빠진 문구의 파일은 지우며, `js/audio-manifest.js`를 갱신합니다. ffmpeg가 필요합니다.
+한 언어만 다시 만들려면 `--only ru` 또는 `--only uk`, 전부 새로 만들려면 `--force`를 붙입니다.
 약어(БПЛА, ЗСУ 등)를 읽는 방법은 `tools/gen_audio.py`의 `ABBR`에 적습니다.
 
 ## 음성 출처
-`audio/`의 음성은 [Piper](https://github.com/OHF-Voice/piper1-gpl)로 합성했습니다.
-- 러시아어: `ru_RU-dmitri-medium` (rhasspy/piper-voices)
-- 우크라이나어: `uk_UA-mykyta-high` (rhasspy/piper-voices)
-
-각 음성 모델의 라이선스와 학습 데이터 출처는 piper-voices 저장소의 해당 모델 카드(MODEL_CARD)를 따릅니다.
+`audio/`의 음성은 다음 모델로 합성했습니다. 둘 다 데이터에 표시된 강세대로 읽습니다.
+- 러시아어: [Silero TTS](https://github.com/snakers4/silero-models) v5, 화자 `kseniya` — CC BY-NC-SA 4.0 (비상업적 이용만 허용)
+- 우크라이나어: [HolosTTS](https://huggingface.co/patriotyk/HolosTTS), 화자 `Speaker_11` — MIT
