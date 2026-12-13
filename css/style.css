@@ -317,3 +317,5 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
 .mine-ko { width: 100%; min-width: 120px; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
 .mine-table td { vertical-align: top; }
 .nowrap { white-space: nowrap; }
+.mine-hint { text-align: center; margin: -6px 0 12px; color: var(--muted); }
+.mine-hint .v-link { margin-left: 8px; }

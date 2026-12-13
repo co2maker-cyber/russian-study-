@@ -175,6 +175,7 @@
             <button class="btn primary" data-mine-go="cards">🃏 플래시카드</button>
             <button class="btn" data-mine-go="quiz" ${withKo >= 4 ? "" : "disabled title=\"뜻이 있는 단어가 4개 이상 필요합니다\""}>✅ 퀴즈</button>
             <button class="btn" data-mine-go="practice">🎤 발음 연습</button>
+            <button class="btn" data-mine-go="sentence" ${mineSentences().length ? "" : "disabled title=\"단어가 나온 문장이 저장된 단어가 없습니다\""}>🧩 문장 만들기</button>
             <button class="btn" data-mine-csv>⬇ 내보내기(CSV)</button>
             <button class="btn" data-mine-clear>모두 지우기</button>
           </div>
@@ -387,7 +388,8 @@
       const ko = state.lang === "uk" && s.koUk ? s.koUk : s.ko;
       const done = st.checked === true;
       const ORDER = ["일상", "식당·쇼핑", "여행", "응급", "군사"];
-      const tags = ["전체", ...[...new Set(SENTENCES.map((x) => x.tag))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))];
+      const nMine = mineSentences().length;
+      const tags = ["전체", ...(nMine ? [MINE_TAG] : []), ...[...new Set(SENTENCES.map((x) => x.tag))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))];
       const slot = st.picked.map((ti, pos) => {
         let cls = "";
         if (st.checked === false) cls = st.tiles[ti] === tokens[pos] ? "ok" : "ng";
@@ -401,7 +403,11 @@
         <div class="chips">${tags.map((t) => `<button class="chip ${st.tag === t ? "active" : ""}" data-stag="${esc(t)}">${esc(t)}</button>`).join("")}</div>
         <div class="card sentence">
           <div class="row" style="justify-content:space-between"><span class="p">${st.i + 1} / ${st.list.length} · ${esc(s.tag)}</span><span class="p">맞힌 문장 ${st.solved.size}개</span></div>
-          <div class="ko-prompt">${esc(ko)}</div>
+          ${s.mine ? `
+            <div class="ko-prompt">${ko ? esc(ko) : `영상에서 들은 문장을 맞춰 보세요`}</div>
+            <div class="mine-hint">⭐ <b>${fmt(s.mine.w)}</b>${s.mine.ko ? ` — ${esc(s.mine.ko)}` : ""}${!ko ? " 이(가) 들어간 문장" : ""}
+              ${s.mine.vid ? `<a class="v-link" href="${esc(ytLink(s.mine))}" target="_blank" rel="noopener">▶ 영상${s.mine.t != null ? " " + fmtSec(s.mine.t) : ""}</a>` : ""}</div>` : `
+          <div class="ko-prompt">${esc(ko)}</div>`}
           <div class="slot ${st.checked === false ? "wrong" : ""} ${done ? "right" : ""}">${slot || `<span class="p">아래 단어를 순서대로 눌러 주세요</span>`}</div>
           <div class="pool">${pool}</div>
           ${st.checked === false ? `<p class="fb bad">빨간 단어의 위치가 틀렸어요. 눌러서 빼고 다시 놓아 보세요.</p>` : ""}
@@ -834,10 +840,39 @@
     }
     return state.sent;
   }
+  // 내 단어장 단어가 나온 영상 문장으로 퍼즐 만들기
+  // 문장이 길면(영상 자막은 길 때가 많음) 그 단어가 들어간 마디만, 그래도 길면 단어 둘레 8낱말만 쓴다.
+  const MINE_TAG = "⭐ 내 단어장";
+  function mineSentences() {
+    const out = [], seen = new Set();
+    for (const m of getMine()) {
+      if (!m.ex) continue;
+      const stem = mineNorm(m.w).replace(/[аяоеьйыиіїуюєь]+$/, "").slice(0, Math.max(3, mineNorm(m.w).length - 2));
+      const has = (t) => mineNorm(t).replace(/[^\p{L}']/gu, "").startsWith(stem);
+      let text = m.ex.trim(), ko = m.exKo || "", whole = true;
+      let toks = tokenize(text);
+      if (toks.length > 10) {
+        const parts = text.split(/(?<=[.!?;:])\s+|,\s+|\s+[—–-]\s+/).filter((x) => tokenize(x).length >= 3);
+        const part = parts.find((x) => tokenize(x).some(has));
+        if (part) { text = part; toks = tokenize(text); whole = false; }
+        if (toks.length > 10) {
+          const k = Math.max(0, toks.findIndex(has));
+          const a = Math.max(0, Math.min(k - 3, toks.length - 8));
+          toks = toks.slice(a, a + 8); text = toks.join(" "); whole = false;
+        }
+      }
+      if (toks.length < 3 || seen.has(text)) continue;
+      seen.add(text);
+      out.push({ ru: text, uk: text, ko: whole && ko ? ko : "", tag: MINE_TAG, mine: m });
+    }
+    return out;
+  }
+
   function filterSentences(tag) {
     const st = state.sent;
     st.tag = tag;
-    st.list = tag === "전체" ? SENTENCES : SENTENCES.filter((x) => x.tag === tag);
+    st.list = tag === MINE_TAG ? mineSentences() : tag === "전체" ? SENTENCES : SENTENCES.filter((x) => x.tag === tag);
+    if (!st.list.length) { st.tag = "전체"; st.list = SENTENCES; }
     st.i = 0;
     newPuzzle();
   }
@@ -1011,6 +1046,7 @@
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
+    if (d.mineGo === "sentence") { ensureSentence(); filterSentences(MINE_TAG); return go("sentence"); }
     if (d.mineGo) { state.cat = "mine"; state.cards = null; state.quiz = null; state.practice = null; return go(d.mineGo); }
     if (d.mineDel) { setMine(getMine().filter((m) => m.id !== d.mineDel)); return render(); }
     if (d.mineClear != null) { if (confirm(`${LANG_NAME[state.lang]} 내 단어장을 모두 지울까요?`)) { setMine([]); render(); } return; }
