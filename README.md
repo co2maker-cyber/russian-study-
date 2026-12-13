@@ -16,7 +16,7 @@
 - **명언·속담**: 언어별 속담과 명언, 직역·뜻, 🐢 느린 듣기, 따라 말하기
 - **문법 강의**: 명사의 성, 인칭대명사, 동사 현재형, 복수형, 격 변화, 소유 표현, 부정·의문문 7강 (언어별 설명·예문·확인 문제)
 - **러↔우 비교**: 발음·철자 차이 설명과 단어 비교표
-- 🔊 발음 듣기: 브라우저 음성 합성(Web Speech API). 기기에 해당 언어 음성이 설치되어 있어야 정확합니다.
+- 🔊 발음 듣기: 신경망 음성(Piper)으로 미리 합성해 둔 MP3를 재생합니다. 강세 표시대로 읽고, 기기·브라우저와 상관없이 같은 소리가 납니다. 파일이 없는 문구만 브라우저 음성 합성(Web Speech API)으로 읽으며, 이때는 기기에 설치된 음성 가운데 자연스러운 것을 먼저 고릅니다.
 
 ## 실행
 `index.html`을 브라우저로 열면 됩니다. 또는:
@@ -41,7 +41,31 @@ js/data.js      알파벳·단어·비교 데이터  ← 단어 추가는 여기
 js/grammar.js   문법 강의 데이터 (강세는 모음 뒤에 ` 로 표기)
 js/sentences.js 문장 만들기·명언 데이터 (강세 표기 동일)
 js/app.js       화면 렌더링과 학습 로직
+js/audio-manifest.js  음성 파일 목록 (자동 생성)
+audio/ru, audio/uk    미리 합성한 음성 (문구 해시.mp3)
+tools/          음성 생성 스크립트
 ```
 
 단어를 추가하려면 `js/data.js`의 `CATEGORIES`에 `{ ko, ru, ruP, uk, ukP }` 형식으로 넣으면 됩니다.
 강세는 강세 모음 바로 뒤에 결합 악센트 `\u0301`을 넣어 표시합니다 (예: `"молоко\u0301"` → молоко́). 한 음절 단어와 Ё는 표시하지 않습니다.
+
+## 음성 파일 다시 만들기
+단어·문장을 추가하거나 고쳤으면 음성도 다시 만들어야 합니다 (없는 문구는 브라우저 음성으로 읽습니다).
+
+```bash
+python3 -m venv tts && tts/bin/pip install piper-tts
+# 모델(.onnx, .onnx.json)을 https://huggingface.co/rhasspy/piper-voices 에서 models/ 로 내려받기
+#   ru/ru_RU/dmitri/medium, uk/uk_UA/mykyta/high
+node tools/list_texts.js > texts.json
+tts/bin/python tools/gen_audio.py texts.json --models models
+```
+
+새 문구만 합성하고, 빠진 문구의 파일은 지우며, `js/audio-manifest.js`를 갱신합니다. ffmpeg가 필요합니다.
+약어(БПЛА, ЗСУ 등)를 읽는 방법은 `tools/gen_audio.py`의 `ABBR`에 적습니다.
+
+## 음성 출처
+`audio/`의 음성은 [Piper](https://github.com/OHF-Voice/piper1-gpl)로 합성했습니다.
+- 러시아어: `ru_RU-dmitri-medium` (rhasspy/piper-voices)
+- 우크라이나어: `uk_UA-mykyta-high` (rhasspy/piper-voices)
+
+각 음성 모델의 라이선스와 학습 데이터 출처는 piper-voices 저장소의 해당 모델 카드(MODEL_CARD)를 따릅니다.

@@ -51,13 +51,58 @@
   const loadVoices = () => { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; };
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 
+  // 미리 합성해 둔 음성 파일(audio/<언어>/<해시>.mp3)이 있으면 그것을 틀고, 없으면 브라우저 음성 합성을 쓴다.
+  // audioKey·fnv1a 는 tools/gen_audio.py 의 norm_key·fnv1a 와 똑같아야 한다.
+  const audioKey = (text) => plain(text).replace(/…/g, "").replace(/\s+/g, " ").trim();
+  function fnv1a(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16).padStart(8, "0");
+  }
+  const audioSets = {};
+  function hasClip(lang, hash) {
+    if (!audioSets[lang]) {
+      const m = (window.AUDIO_MANIFEST || {})[lang] || "";
+      audioSets[lang] = new Set(m.match(/.{8}/g) || []);
+    }
+    return audioSets[lang].has(hash);
+  }
+  let player = null;
+  let speakSeq = 0;
+
   function speak(text, rate = 0.85) {
+    const key = audioKey(text);
+    if (!key) return;
+    const seq = ++speakSeq;
+    if (player) { player.pause(); player = null; }
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    const hash = fnv1a(key);
+    if (!hasClip(state.lang, hash)) return speakTTS(key, rate);
+    const a = new Audio(`audio/${state.lang}/${hash}.mp3`);
+    a.preservesPitch = true;
+    a.playbackRate = rate < 0.7 ? 0.7 : 1; // 🐢 느리게 듣기
+    let failed = false;
+    const fallback = () => { if (failed || seq !== speakSeq) return; failed = true; audioSets[state.lang].delete(hash); speakTTS(key, rate); };
+    a.onerror = fallback;
+    player = a;
+    const p = a.play();
+    if (p && p.catch) p.catch((err) => { if (err && err.name !== "AbortError") fallback(); });
+  }
+
+  // 브라우저에 여러 음성이 있으면 신경망 계열(자연스러운 것)을 먼저 고른다.
+  const voiceScore = (v) => (/natural|neural|online|premium|enhanced|siri/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
+  function pickVoice(lang) {
+    const list = voices.filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang));
+    return list.sort((x, y) => voiceScore(y) - voiceScore(x))[0];
+  }
+
+  function speakTTS(text, rate) {
     if (!window.speechSynthesis) return toast("이 브라우저는 음성 합성을 지원하지 않습니다.");
-    const code = TTS_LANG[state.lang];
-    const u = new SpeechSynthesisUtterance(text.replace(/…/g, ""));
-    u.lang = code;
+    if (!voices.length) loadVoices();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = TTS_LANG[state.lang];
     u.rate = rate;
-    const v = voices.find((v) => v.lang.replace("_", "-").toLowerCase().startsWith(state.lang));
+    const v = pickVoice(state.lang);
     if (v) u.voice = v;
     else toast(`이 기기에 ${LANG_NAME[state.lang]} 음성이 없어 발음이 부정확할 수 있습니다.`);
     speechSynthesis.cancel();
@@ -655,6 +700,7 @@
     const tg = micTargets[key];
     if (!tg) return;
     window.speechSynthesis?.cancel();
+    if (player) { player.pause(); player = null; }
     resetRec();
     Object.assign(recState, { key, phase: "starting" });
     render();

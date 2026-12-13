@@ -4,8 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..", "js");
 const src = ["data.js", "grammar.js", "sentences.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
-const g = {};
-new Function("g", src.replace(/^const (\w+) =/gm, "g.$1 =").replace(/\bACC\(/g, "g.ACC(").replace(/\b(GRAMMAR_RAW|SENTENCES_RAW|PROVERBS_RAW)\b/g, "g.$1"))(g);
+const g = new Function(src + "\n;return { ALPHABET, CATEGORIES, GRAMMAR, SENTENCES, PROVERBS };")();
 
 const out = { ru: new Set(), uk: new Set() };
 for (const lang of ["ru", "uk"]) {
