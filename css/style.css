@@ -324,3 +324,6 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
 .mlq-ear { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 6px 0; }
 .mlq-ear .speak { transform: scale(1.4); margin: 0 8px; }
 .mlq-answer { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); line-height: 1.6; }
+.q-prompt.sm { font-size: 1.25rem; line-height: 1.5; }
+.good-t { color: var(--good); }
+.bad-t { color: var(--bad); }

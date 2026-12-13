@@ -175,6 +175,7 @@
             <button class="btn primary" data-mine-go="cards">🃏 플래시카드</button>
             <button class="btn" data-mine-go="quiz" ${withKo >= 4 ? "" : "disabled title=\"뜻이 있는 단어가 4개 이상 필요합니다\""}>✅ 퀴즈</button>
             <button class="btn" data-mine-go="mylisten">🎧 듣기 퀴즈</button>
+            <button class="btn" data-mine-go="myspeak">🗣️ 말하기 퀴즈</button>
             <button class="btn" data-mine-go="practice">🎤 발음 연습</button>
             <button class="btn" data-mine-go="sentence" ${mineSentences().length ? "" : "disabled title=\"단어가 나온 문장이 저장된 단어가 없습니다\""}>🧩 문장 만들기</button>
             <button class="btn" data-mine-csv>⬇ 내보내기(CSV)</button>
@@ -244,6 +245,65 @@
               ${m.ex ? `<div class="p">영상 문장: ${esc(m.ex)}${m.exKo ? `<br>${esc(m.exKo)}` : ""}</div>` : ""}
             </div>
             <div class="center" style="margin-top:14px"><button class="btn primary" data-mlq="next">${q.i === q.items.length - 1 ? "결과 보기" : "다음 문제 →"}</button></div>` : ""}
+        </div>`;
+    },
+    // 내 단어장 말하기 퀴즈: 뜻 보고 말하기 · 빈칸 문장 말하기 · 듣고 말하기 (음성 인식으로 채점, 70점 이상 통과)
+    myspeak() {
+      const q = state.msq;
+      if (!q || q.lang !== state.lang) {
+        const n = getMine().length;
+        return `
+          <h1>🗣️ 내 단어장 말하기 퀴즈</h1>
+          <p class="sub">보거나 들은 것을 보고 ${LANG_NAME[state.lang]}로 <b>직접 말해서</b> 맞히는 퀴즈입니다. 음성 인식으로 채점하고 70점 이상이면 통과입니다. 여러 번 다시 말해도 됩니다.</p>
+          <ul class="p" style="line-height:1.8">
+            <li>💬 <b>뜻 보고 말하기</b>: 한국어 뜻을 보고 단어를 말합니다.</li>
+            <li>🧩 <b>빈칸 문장 말하기</b>: 영상 문장의 빈칸을 채워 문장 전체를 말합니다.</li>
+            <li>👂 <b>듣고 말하기</b>: 소리만 듣고 들은 단어를 따라 말합니다.</li>
+          </ul>
+          ${n ? `<button class="btn primary" data-msq="start">시작 (${Math.min(10, n)}문제)</button>` : `<div class="card center"><p>내 단어장이 비어 있습니다.</p><button class="btn primary" data-go="video">🎬 영상으로 배우기</button></div>`}`;
+      }
+      if (q.i >= q.items.length) {
+        const pass = q.items.filter((it) => it.best >= 70).length;
+        return `
+          <div class="card center">
+            <div class="score">${pass} / ${q.items.length}</div>
+            <p>${pass === q.items.length ? "완벽해요! 🎉" : pass >= q.items.length * 0.7 ? "잘했어요! 👏" : "조금 더 말해 봐요 💪"}</p>
+            <div class="row" style="justify-content:center">
+              <button class="btn primary" data-msq="start">다시 풀기</button>
+              <button class="btn" data-go="mywords">⭐ 내 단어장</button>
+            </div>
+          </div>
+          <table><thead><tr><th>말할 것</th><th>뜻</th><th>점수</th><th></th></tr></thead><tbody>${q.items.map((it) => `
+            <tr><td class="word">${fmt(it.target)}</td><td>${esc(it.m.ko || "")}</td>
+              <td>${it.best == null ? "—" : `<b class="${it.best >= 70 ? "good-t" : "bad-t"}">${it.best}점</b>`}${it.revealed && it.best == null ? " (정답 봄)" : ""}</td>
+              <td>${speakBtn(it.target)}</td></tr>`).join("")}</tbody></table>`;
+      }
+      const it = q.items[q.i], m = it.m, key = `msq:${q.n}:${q.i}`;
+      // 방금 채점된 결과를 이 문제 점수로 기록 (정답을 본 뒤에는 연습으로만)
+      if (recState.key === key && recState.result && recState.result !== it.lastRes) {
+        it.lastRes = recState.result;
+        if (!it.revealed) it.best = Math.max(it.best ?? 0, recState.result.score);
+      }
+      const passed = it.best >= 70;
+      const ask = {
+        recall: `<div class="p center">이 뜻의 ${LANG_NAME[state.lang]} 단어를 말해 보세요</div><div class="q-prompt">${esc(m.ko)}</div>`,
+        blank: `<div class="p center">빈칸을 채워 문장 전체를 말해 보세요</div><div class="q-prompt sm">${esc(it.blanked)}</div>
+          <div class="center p">빈칸: ${esc(m.ko || "?")}${it.ko ? ` · 문장 뜻: ${esc(it.ko)}` : ""}</div>`,
+        listen: `<div class="p center">잘 듣고 들은 단어를 따라 말해 보세요</div>
+          <div class="center mlq-ear">${speakBtn(it.target)}${slowBtn(it.target)}<div class="p">눌러서 다시 듣기</div></div>`,
+      }[it.type];
+      return `
+        <h1>🗣️ 말하기 퀴즈 <small class="sub">${q.i + 1} / ${q.items.length} · 통과 ${q.items.filter((x) => x.best >= 70).length}</small></h1>
+        <div class="progress"><div style="width:${(q.i / q.items.length) * 100}%"></div></div>
+        <div class="card" style="margin-top:16px">
+          ${ask}
+          ${passed ? `<div class="fb good">통과! (${it.best}점) 🎉</div>` : ""}
+          ${it.revealed || passed ? `<div class="mlq-answer center"><span class="word">${fmt(it.target)}</span> ${speakBtn(it.target)}${slowBtn(it.target)}${m.ko && it.type !== "recall" ? ` — ${esc(m.ko)}` : ""}</div>` : ""}
+          ${micBlock(key, it.target, { prompt: it.type === "blank" ? "마이크를 누르고 문장 전체를 말하세요" : "마이크를 누르고 말하세요" })}
+          <div class="row" style="justify-content:center;margin-top:12px">
+            ${!passed && !it.revealed ? `<button class="btn" data-msq="reveal">모르겠어요 (정답 보기)</button>` : ""}
+            <button class="btn primary" data-msq="next">${q.i === q.items.length - 1 ? "결과 보기" : passed || it.revealed ? "다음 문제 →" : "건너뛰기 →"}</button>
+          </div>
         </div>`;
     },
     video() { return video ? video.view() : "<p>영상 기능을 불러오지 못했습니다.</p>"; },
@@ -1062,6 +1122,33 @@
     if (state.view === "mylisten" && it && it.answered == null && it.type !== "scene") setTimeout(() => speak(it.m.w), 300);
   }
 
+  // ---------- 내 단어장 말하기 퀴즈 ----------
+  function startMineSpeak() {
+    const sents = new Map(mineSentences().filter((x) => tokenize(x.ru).length <= 8).map((x) => [x.mine.id, x]));
+    const items = shuffle(getMine()).slice(0, 10).map((m) => {
+      const types = ["listen"];
+      if (m.ko) types.push("recall", "recall");
+      const sx = sents.get(m.id);
+      let blanked = null;
+      if (sx) {
+        const stem = mineNorm(m.w).replace(/[аяоеьйыиіїуює]+$/, "").slice(0, Math.max(3, mineNorm(m.w).length - 2));
+        let hit = false;
+        blanked = sx.ru.replace(/[\p{L}'’ʼ]+/gu, (w) => (!hit && mineNorm(w).startsWith(stem) ? ((hit = true), "_____") : w));
+        if (hit) types.push("blank", "blank");
+      }
+      const type = types[Math.floor(Math.random() * types.length)];
+      return type === "blank"
+        ? { m, type, target: sx.ru, blanked, ko: sx.ko, best: null }
+        : { m, type, target: m.w, best: null };
+    });
+    resetRec();
+    state.msq = { lang: state.lang, items, i: 0, n: Date.now() % 100000 };
+  }
+  function msqAutoplay() {
+    const q = state.msq, it = q && q.items[q.i];
+    if (state.view === "myspeak" && it && it.type === "listen" && it.best == null) setTimeout(() => speak(it.target), 300);
+  }
+
   // ---------- 렌더 & 이벤트 ----------
   function render() {
     for (const k in micTargets) delete micTargets[k];
@@ -1115,11 +1202,15 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
+    const t = e.target.closest("[data-speak],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
     if (!t) return;
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
+    if (d.mineGo === "myspeak") { startMineSpeak(); go("myspeak"); return msqAutoplay(); }
+    if (d.msq === "start") { startMineSpeak(); render(); return msqAutoplay(); }
+    if (d.msq === "reveal") { state.msq.items[state.msq.i].revealed = true; return render(); }
+    if (d.msq === "next") { resetRec(); state.msq.i++; render(); window.scrollTo(0, 0); return msqAutoplay(); }
     if (d.mineGo === "mylisten") { startMineListen(); go("mylisten"); return mlqAutoplay(); }
     if (d.mlq === "start") { startMineListen(); render(); return mlqAutoplay(); }
     if (d.mlq === "next") { state.mlq.i++; render(); window.scrollTo(0, 0); return mlqAutoplay(); }
