@@ -67,22 +67,41 @@
     }
     return audioSets[lang].has(hash);
   }
+  // 음성을 언어별 한 파일(audio/<언어>.mp3)로 묶어 둔 경우: AUDIO_BUNDLE[언어][해시] = [시작, 길이]
+  const bundles = {};
+  const bundleEntry = (lang, hash) => ((window.AUDIO_BUNDLE || {})[lang] || {})[hash];
+  function loadBundle(lang) {
+    if (!bundles[lang]) bundles[lang] = fetch(`audio/${lang}.mp3`).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+    return bundles[lang];
+  }
+  async function clipUrl(lang, hash) {
+    const e = bundleEntry(lang, hash);
+    if (!e) return `audio/${lang}/${hash}.mp3`;
+    const blob = await loadBundle(lang);
+    return URL.createObjectURL(blob.slice(e[0], e[0] + e[1], "audio/mpeg"));
+  }
+  if (window.AUDIO_BUNDLE) setTimeout(() => loadBundle(state.lang).catch(() => {}), 500);
+
   let player = null;
   let speakSeq = 0;
 
-  function speak(text, rate = 0.85) {
+  async function speak(text, rate = 0.85) {
     const key = audioKey(text);
     if (!key) return;
     const seq = ++speakSeq;
     if (player) { player.pause(); player = null; }
     if (window.speechSynthesis) speechSynthesis.cancel();
+    const lang = state.lang;
     const hash = fnv1a(key);
-    if (!hasClip(state.lang, hash)) return speakTTS(key, rate);
-    const a = new Audio(`audio/${state.lang}/${hash}.mp3`);
+    if (!hasClip(lang, hash)) return speakTTS(key, rate);
+    let failed = false;
+    const fallback = () => { if (failed || seq !== speakSeq) return; failed = true; audioSets[lang].delete(hash); speakTTS(key, rate); };
+    let url;
+    try { url = await clipUrl(lang, hash); } catch { return fallback(); }
+    if (seq !== speakSeq) return;
+    const a = new Audio(url);
     a.preservesPitch = true;
     a.playbackRate = rate < 0.7 ? 0.7 : 1; // 🐢 느리게 듣기
-    let failed = false;
-    const fallback = () => { if (failed || seq !== speakSeq) return; failed = true; audioSets[state.lang].delete(hash); speakTTS(key, rate); };
     a.onerror = fallback;
     player = a;
     const p = a.play();
