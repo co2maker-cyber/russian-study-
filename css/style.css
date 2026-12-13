@@ -327,3 +327,16 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
 .q-prompt.sm { font-size: 1.25rem; line-height: 1.5; }
 .good-t { color: var(--good); }
 .bad-t { color: var(--bad); }
+.mwq-input-row { display: flex; gap: 8px; max-width: 460px; margin: 14px auto 6px; }
+.mwq-input { flex: 1; font-size: 1.4rem; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; text-align: center; min-width: 0; }
+.mwq-input:focus { outline: none; border-color: var(--accent); }
+.mwq-input.ok { border-color: var(--good); }
+.mwq-input.ng { border-color: var(--bad); }
+.mwq-diff { font-size: 1.3rem; letter-spacing: .04em; margin: 6px 0; }
+.mwq-diff .dk { color: var(--good); }
+.mwq-diff .dx { color: var(--bad); text-decoration: underline; font-weight: 800; }
+.kb { max-width: 520px; margin: 10px auto 0; display: grid; gap: 5px; }
+.kb-row { display: flex; gap: 4px; justify-content: center; }
+.kb-key { flex: 1; max-width: 40px; min-width: 0; padding: 9px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font-size: 1.05rem; cursor: pointer; }
+.kb-key:active { background: var(--accent-soft); }
+.kb-key.wide { max-width: 130px; font-size: .9rem; }

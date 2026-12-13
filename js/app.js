@@ -176,6 +176,7 @@
             <button class="btn" data-mine-go="quiz" ${withKo >= 4 ? "" : "disabled title=\"뜻이 있는 단어가 4개 이상 필요합니다\""}>✅ 퀴즈</button>
             <button class="btn" data-mine-go="mylisten">🎧 듣기 퀴즈</button>
             <button class="btn" data-mine-go="myspeak">🗣️ 말하기 퀴즈</button>
+            <button class="btn" data-mine-go="mywrite">✍️ 쓰기 퀴즈</button>
             <button class="btn" data-mine-go="practice">🎤 발음 연습</button>
             <button class="btn" data-mine-go="sentence" ${mineSentences().length ? "" : "disabled title=\"단어가 나온 문장이 저장된 단어가 없습니다\""}>🧩 문장 만들기</button>
             <button class="btn" data-mine-csv>⬇ 내보내기(CSV)</button>
@@ -304,6 +305,67 @@
             ${!passed && !it.revealed ? `<button class="btn" data-msq="reveal">모르겠어요 (정답 보기)</button>` : ""}
             <button class="btn primary" data-msq="next">${q.i === q.items.length - 1 ? "결과 보기" : passed || it.revealed ? "다음 문제 →" : "건너뛰기 →"}</button>
           </div>
+        </div>`;
+    },
+    // 내 단어장 쓰기 퀴즈: 뜻 보고 쓰기 · 듣고 쓰기 · 빈칸 채우기 (화면 키릴 자판 제공)
+    mywrite() {
+      const q = state.mwq;
+      if (!q || q.lang !== state.lang) {
+        const n = getMine().length;
+        return `
+          <h1>✍️ 내 단어장 쓰기 퀴즈</h1>
+          <p class="sub">${LANG_NAME[state.lang]} 단어를 직접 써서 맞히는 퀴즈입니다. 키릴 자판이 없어도 화면 자판으로 쓸 수 있습니다. 강세 표시는 쓰지 않아도 되고, ё는 е로 써도 맞습니다.</p>
+          <ul class="p" style="line-height:1.8">
+            <li>💬 <b>뜻 보고 쓰기</b>: 한국어 뜻을 보고 단어를 씁니다.</li>
+            <li>🎧 <b>듣고 쓰기</b>: 소리를 듣고 받아씁니다.</li>
+            <li>🧩 <b>빈칸 채우기</b>: 영상 문장의 빈칸에 들어갈 말을 문장 속 모양 그대로 씁니다.</li>
+          </ul>
+          ${n ? `<button class="btn primary" data-mwq="start">시작 (${Math.min(10, n)}문제)</button>` : `<div class="card center"><p>내 단어장이 비어 있습니다.</p><button class="btn primary" data-go="video">🎬 영상으로 배우기</button></div>`}`;
+      }
+      if (q.i >= q.items.length) {
+        const ok = q.items.filter((it) => it.ok).length;
+        return `
+          <div class="card center">
+            <div class="score">${ok} / ${q.items.length}</div>
+            <p>${ok === q.items.length ? "완벽해요! 🎉" : ok >= q.items.length * 0.7 ? "잘했어요! 👏" : "조금 더 써 봐요 💪"}</p>
+            <div class="row" style="justify-content:center">
+              <button class="btn primary" data-mwq="start">다시 풀기</button>
+              <button class="btn" data-go="mywords">⭐ 내 단어장</button>
+            </div>
+          </div>
+          <table><thead><tr><th>정답</th><th>뜻</th><th>내 답</th><th></th></tr></thead><tbody>${q.items.map((it) => `
+            <tr><td class="word">${fmt(it.show)}</td><td>${esc(it.m.ko || "")}</td>
+              <td>${it.ok ? `<b class="good-t">✓ ${esc(it.given)}</b>` : `<span class="bad-t">${it.given ? esc(it.given) : "—"}</span>`}${it.hints ? ` <small class="p">힌트 ${it.hints}</small>` : ""}</td>
+              <td>${speakBtn(it.show)}</td></tr>`).join("")}</tbody></table>`;
+      }
+      const it = q.items[q.i], m = it.m, done = it.done;
+      const ask = {
+        recall: `<div class="p center">이 뜻의 ${LANG_NAME[state.lang]} 단어를 쓰세요</div><div class="q-prompt">${esc(m.ko)}</div>`,
+        dict: `<div class="p center">잘 듣고 받아쓰세요</div><div class="center mlq-ear">${speakBtn(it.target)}${slowBtn(it.target)}<div class="p">눌러서 다시 듣기</div></div>`,
+        blank: `<div class="p center">빈칸에 들어갈 말을 문장 속 모양 그대로 쓰세요</div><div class="q-prompt sm">${esc(it.blanked)}</div>
+          <div class="center p">뜻: ${esc(m.ko || "?")}${it.ko ? ` · 문장 뜻: ${esc(it.ko)}` : ""}</div>`,
+      }[it.type];
+      const hintText = it.hints ? it.answer.slice(0, it.hints) : "";
+      const keys = KEYS[state.lang].map((row) => `<div class="kb-row">${[...row].map((c) => `<button class="kb-key" data-kb="${c}">${c}</button>`).join("")}</div>`).join("");
+      return `
+        <h1>✍️ 쓰기 퀴즈 <small class="sub">${q.i + 1} / ${q.items.length} · 맞힘 ${q.items.filter((x) => x.ok).length}</small></h1>
+        <div class="progress"><div style="width:${(q.i / q.items.length) * 100}%"></div></div>
+        <div class="card" style="margin-top:16px">
+          ${ask}
+          <div class="mwq-input-row">
+            <input class="mwq-input ${done ? (it.ok ? "ok" : "ng") : ""}" value="${esc(it.typed || "")}" placeholder="${hintText ? esc(hintText) + "…" : "여기에 쓰세요"}" autocomplete="off" autocapitalize="off" spellcheck="false" lang="${state.lang}" ${done ? "disabled" : ""}>
+            ${done ? "" : `<button class="btn primary" data-mwq="check">확인</button>`}
+          </div>
+          ${done ? `
+            <div class="fb ${it.ok ? "good" : "bad"}">${it.ok ? "정답입니다! 🎉" : it.half ? "기본형은 맞았어요! 하지만 문장 속에서는 모양이 달라요." : "아쉬워요!"}</div>
+            ${it.ok ? "" : `<div class="center mwq-diff">정답: ${it.diff}</div>`}
+            <div class="mlq-answer center"><span class="word">${fmt(it.show)}</span> ${speakBtn(it.show)}${slowBtn(it.show)}${m.ko ? ` — ${esc(m.ko)}` : ""}${it.type === "blank" ? `<div class="p">기본형: ${fmt(m.w)}</div>` : ""}</div>
+            <div class="center" style="margin-top:14px"><button class="btn primary" data-mwq="next">${q.i === q.items.length - 1 ? "결과 보기" : "다음 문제 →"}</button></div>` : `
+            <div class="kb">${keys}<div class="kb-row"><button class="kb-key wide" data-kb="⌫">⌫ 지우기</button><button class="kb-key wide" data-kb=" ">띄어쓰기</button></div></div>
+            <div class="row" style="justify-content:center;margin-top:10px">
+              <button class="btn sm" data-mwq="hint" ${it.hints >= it.answer.length - 1 ? "disabled" : ""}>💡 한 글자 힌트</button>
+              <button class="btn sm" data-mwq="giveup">모르겠어요</button>
+            </div>`}
         </div>`;
     },
     video() { return video ? video.view() : "<p>영상 기능을 불러오지 못했습니다.</p>"; },
@@ -1149,6 +1211,65 @@
     if (state.view === "myspeak" && it && it.type === "listen" && it.best == null) setTimeout(() => speak(it.target), 300);
   }
 
+  // ---------- 내 단어장 쓰기 퀴즈 ----------
+  const KEYS = { ru: ["йцукенгшщзхъ", "фывапролджэ", "ячсмитьбюё"], uk: ["йцукенгшщзхї", "фівапролджє", "ячсмитьбюґ'"] };
+  const wNorm = (s) => String(s).toLowerCase().replace(/́/g, "").replace(/ё/g, "е").replace(/[’ʼ`]/g, "'").replace(/\s+/g, " ").replace(/[.,!?;:«»"]/g, "").trim();
+  // 정답 글자마다 맞게 썼는지 표시 (편집 거리 정렬)
+  function spellDiff(answer, given) {
+    const a = [...wNorm(answer)], g = [...wNorm(given)];
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(g.length).fill(0)]);
+    for (let j = 1; j <= g.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= g.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === g[j - 1] ? 0 : 1));
+    const ok = Array(a.length).fill(false);
+    for (let i = a.length, j = g.length; i > 0 && j >= 0;) {
+      if (j > 0 && d[i][j] === d[i - 1][j - 1] + (a[i - 1] === g[j - 1] ? 0 : 1)) { ok[i - 1] = a[i - 1] === g[j - 1]; i--; j--; }
+      else if (d[i][j] === d[i - 1][j] + 1) { i--; }
+      else j--;
+    }
+    const shown = [...answer.replace(/́/g, "")];
+    return shown.map((c, i) => `<span class="${ok[i] ? "dk" : "dx"}">${esc(c)}</span>`).join("");
+  }
+  const canHear = (w) => hasClip(state.lang, fnv1a(audioKey(w))) || !!pickVoice(state.lang);
+  function startMineWrite() {
+    const sents = new Map(mineSentences().map((x) => [x.mine.id, x]));
+    const items = shuffle(getMine()).slice(0, 10).map((m) => {
+      const types = [];
+      if (m.ko) types.push("recall", "recall");
+      if (canHear(m.w)) types.push("dict");
+      const sx = sents.get(m.id);
+      let blanked = null, form = null;
+      if (sx) {
+        const stem = mineNorm(m.w).replace(/[аяоеьйыиіїуює]+$/, "").slice(0, Math.max(3, mineNorm(m.w).length - 2));
+        blanked = sx.ru.replace(/[\p{L}'’ʼ]+/gu, (w) => (!form && mineNorm(w).startsWith(stem) ? ((form = w), "_____") : w));
+        if (form) types.push("blank", "blank");
+      }
+      if (!types.length) types.push("recall");
+      const type = types[Math.floor(Math.random() * types.length)];
+      if (type === "blank") return { m, type, target: form, show: form, answer: wNorm(form), blanked, ko: sx.ko, hints: 0 };
+      return { m, type, target: m.w, show: m.w, answer: wNorm(m.w), hints: 0 };
+    });
+    state.mwq = { lang: state.lang, items, i: 0 };
+  }
+  function mwqAutoplay() {
+    const q = state.mwq, it = q && q.items[q.i];
+    if (state.view !== "mywrite" || !it || it.done) return;
+    if (it.type === "dict") setTimeout(() => speak(it.target), 300);
+    setTimeout(() => app.querySelector(".mwq-input")?.focus(), 50);
+  }
+  function mwqCheck(giveup) {
+    const it = state.mwq.items[state.mwq.i];
+    if (it.done) return;
+    const given = wNorm(it.typed || "");
+    if (!given && !giveup) return toast("답을 써 주세요.");
+    it.given = it.typed || ""; it.done = true;
+    it.ok = !giveup && given === it.answer;
+    it.half = !it.ok && it.type === "blank" && given === wNorm(it.m.w);
+    it.diff = spellDiff(it.show, given);
+    render();
+    if (it.ok) FX.success({ el: ".mwq-input" }); else FX.fail(plain(it.show), { el: ".mwq-input" });
+    speak(it.show);
+  }
+
   // ---------- 렌더 & 이벤트 ----------
   function render() {
     for (const k in micTargets) delete micTargets[k];
@@ -1202,11 +1323,31 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
+    const t = e.target.closest("[data-speak],[data-mwq],[data-kb],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
     if (!t) return;
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
+    if (d.mineGo === "mywrite") { startMineWrite(); go("mywrite"); return mwqAutoplay(); }
+    if (d.mwq === "start") { startMineWrite(); render(); return mwqAutoplay(); }
+    if (d.mwq === "check") return mwqCheck(false);
+    if (d.mwq === "giveup") return mwqCheck(true);
+    if (d.mwq === "hint") {
+      const it = state.mwq.items[state.mwq.i];
+      it.hints = Math.min(it.answer.length - 1, (it.hints || 0) + 1);
+      it.typed = it.answer.slice(0, it.hints);
+      render(); return mwqAutoplay();
+    }
+    if (d.mwq === "next") { state.mwq.i++; render(); window.scrollTo(0, 0); return mwqAutoplay(); }
+    if (d.kb != null) {
+      const inp = app.querySelector(".mwq-input"), it = state.mwq && state.mwq.items[state.mwq.i];
+      if (!inp || !it) return;
+      const a = inp.selectionStart ?? inp.value.length, b = inp.selectionEnd ?? a;
+      if (d.kb === "⌫") { const s0 = a === b ? Math.max(0, a - 1) : a; inp.value = inp.value.slice(0, s0) + inp.value.slice(b); inp.setSelectionRange(s0, s0); }
+      else { inp.value = inp.value.slice(0, a) + d.kb + inp.value.slice(b); inp.setSelectionRange(a + 1, a + 1); }
+      it.typed = inp.value; inp.focus();
+      return;
+    }
     if (d.mineGo === "myspeak") { startMineSpeak(); go("myspeak"); return msqAutoplay(); }
     if (d.msq === "start") { startMineSpeak(); render(); return msqAutoplay(); }
     if (d.msq === "reveal") { state.msq.items[state.msq.i].revealed = true; return render(); }
@@ -1358,6 +1499,15 @@
       else FX.fail(it.dir === "toKo" ? it.w.ko : plain(term(it.w)), { el: ".option.wrong" });
       if (it.dir === "fromKo") speak(plain(term(it.w)));
     }
+  });
+
+  // 쓰기 퀴즈 입력: 다시 그려도 쓴 글이 남도록 저장, Enter로 확인
+  app.addEventListener("input", (e) => {
+    if (!e.target.classList.contains("mwq-input") || !state.mwq) return;
+    state.mwq.items[state.mwq.i].typed = e.target.value;
+  });
+  app.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.classList.contains("mwq-input")) { e.preventDefault(); mwqCheck(false); }
   });
 
   // 내 단어장 뜻 고치기
