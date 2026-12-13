@@ -319,3 +319,8 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
 .nowrap { white-space: nowrap; }
 .mine-hint { text-align: center; margin: -6px 0 12px; color: var(--muted); }
 .mine-hint .v-link { margin-left: 8px; }
+.mlq-player { max-width: 520px; margin: 0 auto 8px; }
+.mlq-player iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; display: block; }
+.mlq-ear { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 6px 0; }
+.mlq-ear .speak { transform: scale(1.4); margin: 0 8px; }
+.mlq-answer { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); line-height: 1.6; }

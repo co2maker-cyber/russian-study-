@@ -174,6 +174,7 @@
           <div class="row" style="margin-bottom:14px">
             <button class="btn primary" data-mine-go="cards">🃏 플래시카드</button>
             <button class="btn" data-mine-go="quiz" ${withKo >= 4 ? "" : "disabled title=\"뜻이 있는 단어가 4개 이상 필요합니다\""}>✅ 퀴즈</button>
+            <button class="btn" data-mine-go="mylisten">🎧 듣기 퀴즈</button>
             <button class="btn" data-mine-go="practice">🎤 발음 연습</button>
             <button class="btn" data-mine-go="sentence" ${mineSentences().length ? "" : "disabled title=\"단어가 나온 문장이 저장된 단어가 없습니다\""}>🧩 문장 만들기</button>
             <button class="btn" data-mine-csv>⬇ 내보내기(CSV)</button>
@@ -195,6 +196,55 @@
             <p class="p">유튜브 영상을 넣고 단어 목록에서 ☆을 눌러 보세요.</p>
             <button class="btn primary" data-go="video">🎬 영상으로 배우기</button>
           </div>`}`;
+    },
+    // 내 단어장 듣기 퀴즈: 단어를 듣고 뜻·철자 고르기, 영상 장면을 듣고 들린 단어 고르기
+    mylisten() {
+      const q = state.mlq;
+      if (!q || q.lang !== state.lang) {
+        const n = getMine().length;
+        return `
+          <h1>🎧 내 단어장 듣기 퀴즈</h1>
+          <p class="sub">내 단어장 단어를 귀로 듣고 맞히는 퀴즈입니다. 단어 소리를 듣고 뜻이나 철자를 고르거나, 그 단어가 나온 <b>영상 장면</b>을 듣고 들린 단어를 고릅니다.</p>
+          ${n ? `<button class="btn primary" data-mlq="start">시작 (${Math.min(10, n)}문제)</button>` : `<div class="card center"><p>내 단어장이 비어 있습니다.</p><button class="btn primary" data-go="video">🎬 영상으로 배우기</button></div>`}`;
+      }
+      if (q.i >= q.items.length) {
+        const wrong = q.items.filter((it) => !it.ok);
+        return `
+          <div class="card center">
+            <div class="score">${q.score} / ${q.items.length}</div>
+            <p>${q.score === q.items.length ? "완벽해요! 🎉" : q.score >= q.items.length * 0.7 ? "잘했어요! 👏" : "조금 더 들어 봐요 💪"}</p>
+            <div class="row" style="justify-content:center">
+              <button class="btn primary" data-mlq="start">다시 풀기</button>
+              <button class="btn" data-go="mywords">⭐ 내 단어장</button>
+            </div>
+          </div>
+          ${wrong.length ? `<h2>틀린 문제</h2><table><tbody>${wrong.map((it) => `<tr><td class="word">${fmt(it.m.w)}</td><td>${esc(it.m.ko || "")}</td><td>${speakBtn(it.m.w)}</td></tr>`).join("")}</tbody></table>` : ""}`;
+      }
+      const it = q.items[q.i], m = it.m, done = it.answered != null;
+      const ask = { scene: "영상 장면을 듣고, 들린 단어를 고르세요", ko: "단어를 듣고 뜻을 고르세요", w: "들은 단어를 고르세요" }[it.type];
+      const player = it.type === "scene" ? `
+        <div class="mlq-player"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(m.vid)}?enablejsapi=1&autoplay=1&rel=0&playsinline=1&start=${Math.max(0, m.t - 1)}&end=${m.t + 9}${/^https?:/.test(location.origin) ? "&origin=" + encodeURIComponent(location.origin) : ""}" title="영상 장면" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>
+        <div class="center"><button class="btn sm" data-mlq="replay">▶ 장면 다시 듣기</button></div>` : `
+        <div class="center mlq-ear">${speakBtn(m.w)}${slowBtn(m.w)}<div class="p">눌러서 다시 듣기</div></div>`;
+      return `
+        <h1>🎧 듣기 퀴즈 <small class="sub">${q.i + 1} / ${q.items.length} · 점수 ${q.score}</small></h1>
+        <div class="progress"><div style="width:${(q.i / q.items.length) * 100}%"></div></div>
+        <div class="card" style="margin-top:16px">
+          <p class="sub center" style="margin:0 0 12px">${ask}</p>
+          ${player}
+          <div class="options" style="margin-top:14px">
+            ${it.opts.map((o, i) => {
+              const cls = done ? (o.id === m.id ? "correct" : i === it.answered ? "wrong" : "") : "";
+              return `<button class="option ${cls}" data-mlopt="${i}" ${done ? "disabled" : ""}>${it.type === "ko" ? esc(o.ko) : fmt(o.w)}</button>`;
+            }).join("")}
+          </div>
+          ${done ? `
+            <div class="mlq-answer">
+              <div><span class="word">${fmt(m.w)}</span> ${speakBtn(m.w)} ${m.ko ? `— ${esc(m.ko)}` : ""}</div>
+              ${m.ex ? `<div class="p">영상 문장: ${esc(m.ex)}${m.exKo ? `<br>${esc(m.exKo)}` : ""}</div>` : ""}
+            </div>
+            <div class="center" style="margin-top:14px"><button class="btn primary" data-mlq="next">${q.i === q.items.length - 1 ? "결과 보기" : "다음 문제 →"}</button></div>` : ""}
+        </div>`;
     },
     video() { return video ? video.view() : "<p>영상 기능을 불러오지 못했습니다.</p>"; },
     home() {
@@ -988,6 +1038,30 @@
     state.quiz = { lang: state.lang, items, i: 0, score: 0 };
   }
 
+  // ---------- 내 단어장 듣기 퀴즈 ----------
+  function startMineListen() {
+    const list = getMine();
+    // 보기로 쓸 단어: 내 단어장 먼저, 모자라면 단어장 단어에서
+    const site = allWords().map((w) => ({ id: w.id, w: term(w), ko: w.ko }));
+    const pick = (m, key) => {
+      const pool = [...shuffle(list.filter((x) => x.id !== m.id && x[key] && x[key] !== m[key])), ...shuffle(site.filter((x) => x[key] !== m[key]))];
+      const out = [], seen = new Set([mineNorm(m[key])]);
+      for (const x of pool) { const k = mineNorm(x[key]); if (!seen.has(k)) { seen.add(k); out.push(x); } if (out.length === 3) break; }
+      return shuffle([m, ...out]);
+    };
+    const items = shuffle(list).slice(0, 10).map((m) => {
+      const canScene = m.vid && m.t != null && m.ex;
+      const type = canScene && Math.random() < 0.6 ? "scene" : m.ko && Math.random() < 0.6 ? "ko" : "w";
+      return { m, type, opts: pick(m, type === "ko" ? "ko" : "w"), answered: null, ok: false };
+    });
+    state.mlq = { lang: state.lang, items, i: 0, score: 0 };
+  }
+  // 단어 문제는 화면이 뜨면 바로 소리를 들려준다 (영상 장면은 자동 재생)
+  function mlqAutoplay() {
+    const q = state.mlq, it = q && q.items[q.i];
+    if (state.view === "mylisten" && it && it.answered == null && it.type !== "scene") setTimeout(() => speak(it.m.w), 300);
+  }
+
   // ---------- 렌더 & 이벤트 ----------
   function render() {
     for (const k in micTargets) delete micTargets[k];
@@ -1041,11 +1115,30 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
+    const t = e.target.closest("[data-speak],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
     if (!t) return;
     const d = t.dataset;
 
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
+    if (d.mineGo === "mylisten") { startMineListen(); go("mylisten"); return mlqAutoplay(); }
+    if (d.mlq === "start") { startMineListen(); render(); return mlqAutoplay(); }
+    if (d.mlq === "next") { state.mlq.i++; render(); window.scrollTo(0, 0); return mlqAutoplay(); }
+    if (d.mlq === "replay") {
+      const m = state.mlq.items[state.mlq.i].m, f = app.querySelector(".mlq-player iframe");
+      f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "loadVideoById", args: [{ videoId: m.vid, startSeconds: Math.max(0, m.t - 1), endSeconds: m.t + 9 }] }), "*");
+      return;
+    }
+    if (d.mlopt != null) {
+      const it = state.mlq.items[state.mlq.i];
+      if (it.answered != null) return;
+      it.answered = Number(d.mlopt);
+      it.ok = it.opts[it.answered].id === it.m.id;
+      if (it.ok) state.mlq.score++;
+      render();
+      if (it.ok) FX.success({ el: ".option.correct" });
+      else FX.fail(it.type === "ko" ? it.m.ko : plain(it.m.w), { el: ".option.wrong" });
+      return;
+    }
     if (d.mineGo === "sentence") { ensureSentence(); filterSentences(MINE_TAG); return go("sentence"); }
     if (d.mineGo) { state.cat = "mine"; state.cards = null; state.quiz = null; state.practice = null; return go(d.mineGo); }
     if (d.mineDel) { setMine(getMine().filter((m) => m.id !== d.mineDel)); return render(); }
