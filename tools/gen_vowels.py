@@ -1,10 +1,12 @@
-"""알파벳 모음 글자(а, э, ы, і …)의 음성을 다시 만든다.
-모음 하나만 넣으면 두 합성기 모두 거의 무음이거나 뭉개진 소리를 내므로,
-"буква <모음>" / "лі́тера. <모음>" 을 합성한 뒤 쉼 뒤의 모음 부분만 잘라 쓴다.
+"""알파벳 글자 이름 음성을 다시 만든다.
+글자 이름(а, э, бе, йот …)만 넣으면 합성기가 무음·뭉개짐·두 번 읽기를 내므로,
+"буква <글자>" / "лі́тера. <글자>" 를 합성한 뒤 가장 긴 쉼 뒤만 잘라 쓴다.
+쉼 없이 붙어 나오는 경우(우크라이나어 бе, ге, же, зе, йот, ша, ща)는
+"лі́тера." 만 따로 합성해 그 길이 근처에서 잘랐다 — 결과를 귀로 확인할 것.
 gen_audio.py 를 --force 로 돌린 뒤에는 이것도 다시 돌릴 것.
 
   python tools/gen_vowels.py ru э,е,и,о,у,ы,ю,я,а --silero v5_ru.pt
-  python tools/gen_vowels.py uk а,е,и,і,о,у,ю,я,є,ї
+  python tools/gen_vowels.py uk а,е,и,і,о,у,ю,я,є,ї,бе,ве,…
 """
 import os, sys, re, subprocess, numpy as np, torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import gen_audio as G
@@ -17,15 +19,16 @@ def tr(a, r, lang):
     x = np.interp(np.arange(0, len(a), r / 16000), np.arange(len(a)), a).astype('float32')
     return ' '.join(s.text for s in wm.transcribe(x, language=lang, beam_size=3)[0]).strip()
 def tail(a, r):
-    env = np.convolve(np.abs(a), np.ones(r // 100) / (r // 100), 'same'); loud = env > 0.01
-    idx = np.flatnonzero(loud); end = idx[-1]; i = end; gap = 0
-    while i > 0:
-        if loud[i]: gap = 0
-        else:
-            gap += 1
-            if gap > r * 0.08: break
-        i -= 1
-    return a[i + gap - int(r * 0.01): end + int(r * 0.06)]
+    # 가장 긴 조용한 구간(운반 단어와 글자 사이 쉼) 뒤를 잘라 쓴다
+    env = np.convolve(np.abs(a), np.ones(r // 100) / (r // 100), 'same')
+    quiet = env < max(0.01, env.max() * 0.04)
+    idx = np.flatnonzero(~quiet); end = idx[-1]
+    best = (0, 0); run = 0
+    for i in range(idx[0], end):
+        run = run + 1 if quiet[i] else 0
+        if run > best[0]: best = (run, i)
+    start = best[1] + 1 - int(r * 0.01)
+    return a[start: end + int(r * 0.06)]
 def save(seg, r, path, tempo):
     seg = seg / np.abs(seg).max() * 0.85
     seg = np.concatenate([np.zeros(int(r * 0.03), np.float32), seg, np.zeros(int(r * 0.08), np.float32)])
@@ -44,7 +47,8 @@ else:
     from holos_onnx import HolosTTS; from ipa_uk import ipa
     h = HolosTTS(); R = 24000; carrier = 'літера'
     cands = [(sp, s) for sp in ('Speaker_11', 'Speaker_0', 'Speaker_1', 'Speaker_3') for s in (0.85, 0.75)]
-    synth = lambda v, c: np.asarray(h.generate(ipa(f'лі́тера. {v}{G.ACUTE}.'), voice=c[0], speed=c[1]), dtype=np.float32).reshape(-1)
+    stress = lambda v: v if G.ACUTE in v else re.sub(r'([аеиіоуюяєї])', r'\1' + G.ACUTE, v, count=1)
+    synth = lambda v, c: np.asarray(h.generate(ipa(f'лі́тера. {stress(v)}.'), voice=c[0], speed=c[1]), dtype=np.float32).reshape(-1)
 for v in letters:
     best = None
     for c in cands:
