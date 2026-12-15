@@ -21,6 +21,8 @@
 
   const app = document.getElementById("app");
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // 단어 그림 (이모지). 뜻을 맞히는 문제에서는 답이 보이지 않도록 쓰지 않는다.
+  const pic = (w, cls = "wpic") => (w && w.e ? `<span class="${cls}" aria-hidden="true">${esc(w.e)}</span>` : "");
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
   // ---------- 진도 저장 ----------
@@ -483,7 +485,7 @@
           <tbody>
             ${list.map((w) => `
               <tr>
-                <td>${esc(w.ko)}</td>
+                <td>${pic(w)}${esc(w.ko)}</td>
                 <td class="word">${fmt(term(w))}<div class="p" style="font-weight:400">${esc(pron(w))}</div></td>
                 <td>${speakBtn(term(w))}</td>
                 <td><button class="known-btn ${known.has(w.id) ? "on" : ""}" data-known="${w.id}">${known.has(w.id) ? "✓ 외움" : "외움"}</button></td>
@@ -506,7 +508,7 @@
         <div class="flash-wrap">
           <div class="flash ${c.flipped ? "flipped" : ""}" id="flash">
             <div class="face front"><div class="term">${fmt(term(w))}</div><div class="hint">눌러서 뜻 보기</div></div>
-            <div class="face back"><div class="term" style="font-size:1.6rem">${esc(w.ko)}</div><div>${esc(pron(w))}</div></div>
+            <div class="face back">${pic(w, "wpic big")}<div class="term" style="font-size:1.6rem">${esc(w.ko)}</div><div>${esc(pron(w))}</div></div>
           </div>
           <div class="row" style="justify-content:space-between;margin-top:14px">
             <button class="btn" data-card="prev" ${c.i === 0 ? "disabled" : ""}>← 이전</button>
@@ -551,7 +553,7 @@
         <div class="progress"><div style="width:${(q.i / q.items.length) * 100}%"></div></div>
         <div class="card" style="margin-top:16px">
           <p class="sub center" style="margin:0">${it.dir === "toKo" ? "뜻은 무엇일까요?" : `${LANG_NAME[state.lang]}로 무엇일까요?`}</p>
-          <div class="q-prompt">${it.dir === "toKo" ? fmt(term(it.w)) : esc(it.w.ko)}</div>
+          <div class="q-prompt">${it.dir === "toKo" ? fmt(term(it.w)) : pic(it.w, "wpic big") + esc(it.w.ko)}</div>
           ${it.dir === "toKo" ? `<div class="center" style="margin:-10px 0 16px">${speakBtn(term(it.w))}</div>` : ""}
           <div class="options">
             ${it.opts.map((o, i) => {
@@ -584,7 +586,7 @@
           </div>
           <div class="center">
             <div class="term big">${fmt(term(w))}</div>
-            <div class="p">${esc(w.ko)} · ${esc(pron(w))}</div>
+            ${pic(w, "wpic big")}<div class="p">${esc(w.ko)} · ${esc(pron(w))}</div>
             <div class="row" style="justify-content:center;margin:10px 0">${speakBtn(term(w))}${slowBtn(term(w))}<span class="p">먼저 들어 보세요</span></div>
           </div>
           ${micBlock(`w:${w.id}`, term(w), { ko: w.n || w.ko, id: w.id })}
@@ -786,7 +788,7 @@
             ${list.map((w) => {
               const same = plain(w.ru).toLowerCase() === plain(w.uk).toLowerCase();
               const cls = same ? "same" : "diff";
-              return `<tr><td>${esc(w.ko)}</td><td class="${cls}">${fmt(w.ru)}</td><td class="${cls}">${fmt(w.uk)}</td></tr>`;
+              return `<tr><td>${pic(w)}${esc(w.ko)}</td><td class="${cls}">${fmt(w.ru)}</td><td class="${cls}">${fmt(w.uk)}</td></tr>`;
             }).join("")}
           </tbody>
         </table>`;
@@ -1176,7 +1178,7 @@
           items.push({ type, prompt: fmt(term(w)), say: term(w), ko: w.ko, opts: opts.map((x) => x.ko), answer: opts.indexOf(w), optTerm: false });
         } else {
           const opts = shuffle([w, ...distract(pool, w, (x) => term(x))]);
-          items.push({ type, prompt: type === "listen" ? "🎧" : esc(w.ko), say: term(w), ko: w.ko, opts: opts.map(term), answer: opts.indexOf(w), optTerm: true });
+          items.push({ type, prompt: type === "listen" ? "🎧" : pic(w, "wpic big") + esc(w.ko), say: term(w), ko: w.ko, opts: opts.map(term), answer: opts.indexOf(w), optTerm: true });
         }
       }
     }

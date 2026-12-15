@@ -382,3 +382,7 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
 .mp-by { font-size: .78rem; }
 .due-badge { font-size: .72rem; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); }
 @media (max-width: 600px) { .mp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* 단어 그림 (이모지) */
+.wpic { display: inline-block; margin-right: 6px; font-size: 1.15em; line-height: 1; vertical-align: -0.1em; }
+.wpic.big { display: block; margin: 0 auto 8px; font-size: 3rem; text-align: center; }
