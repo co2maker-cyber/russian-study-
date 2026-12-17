@@ -3,8 +3,8 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..", "js");
-const src = ["data.js", "grammar.js", "sentences.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
-const g = new Function(src + "\n;return { ALPHABET, CATEGORIES, GRAMMAR, SENTENCES, PROVERBS };")();
+const src = ["data.js", "grammar.js", "sentences.js", "forms.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+const g = new Function(src + "\n;return { ALPHABET, CATEGORIES, GRAMMAR, SENTENCES, PROVERBS, formsTexts };")();
 
 const out = { ru: new Set(), uk: new Set() };
 for (const lang of ["ru", "uk"]) {
@@ -14,5 +14,6 @@ for (const lang of ["ru", "uk"]) {
   for (const s of g.SENTENCES) add(s[lang]);
   for (const p of g.PROVERBS[lang]) add(p.text);
   for (const l of g.GRAMMAR) for (const b of l[lang].blocks) if (b.t === "ex") for (const [t] of b.items) add(t);
+  for (const t of g.formsTexts(lang)) add(t);
 }
 process.stdout.write(JSON.stringify({ ru: [...out.ru], uk: [...out.uk] }));

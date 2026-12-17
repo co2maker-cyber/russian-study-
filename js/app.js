@@ -17,6 +17,7 @@
     gAns: {},
     cards: null,
     quiz: null,
+    fMode: "table", fNoun: "table", fPrep: 0, fNum: 0, fPl: false, fq: null,
   };
 
   const app = document.getElementById("app");
@@ -429,6 +430,7 @@
         ["sentence", "🧩", "문장 만들기", `단어 순서 맞추기 ${SENTENCES.length}문장`],
         ["proverb", "📜", "명언 · 속담", "듣고 따라 말하기"],
         ["grammar", "📐", "문법 강의", `기초 문법 ${GRAMMAR.length}강`],
+        ["forms", "🔀", "형태 변화", "격변화표 · 전치사·숫자 뒤 변화"],
         ["compare", "⚖️", "러↔우 비교", "두 언어의 차이점"],
         ["video", "🎬", "영상으로 배우기", "자막 자동 생성 · 번역 · 단어"],
         ["mywords", "⭐", "내 단어장", getMine().length ? `${getMine().length}개 · 오늘 복습 ${getMine().filter(isDue).length}개` : "영상에서 모은 단어"],
@@ -711,6 +713,102 @@
           <button class="btn" data-lesson="${state.lesson - 1}" ${state.lesson === 0 ? "disabled" : ""}>← 이전 강의</button>
           <button class="btn primary" data-lesson="${state.lesson + 1}" ${state.lesson === n - 1 ? "disabled" : ""}>다음 강의 →</button>
         </div>`;
+    },
+
+    forms() {
+      const lang = state.lang, L = FORMS[lang];
+      const mode = state.fMode;
+      const modes = [["table", "📋 격변화표"], ["prep", "➡️ 전치사 붙이기"], ["num", "🔢 숫자 붙이기"], ["quiz", "✅ 연습 문제"]];
+      const noun = L.nouns.find((n) => n.id === state.fNoun) || L.nouns[0];
+      const nounChips = (list) => `<div class="chips">${list.map((n) => `<button class="chip ${n.id === noun.id ? "active" : ""}" data-fn="${n.id}">${pic(n)} ${fmt(n.sg[0])} <small>${esc(n.ko)}</small></button>`).join("")}</div>`;
+      const ph = (prev, p, form) => `${prev ? fmt(prev) + " " : ""}<b class="fprep">${fmt(p)}</b> ${fmt(form)}`;
+      let body = "";
+      if (mode === "table") {
+        const gname = { m: "남성", f: "여성", n: "중성" }[noun.g];
+        body = `
+          ${nounChips(L.nouns)}
+          <div class="card">
+            <h2>${pic(noun, "wpic big")} ${fmt(noun.sg[0])} <small class="sub">${esc(noun.ko)} · ${gname}${noun.anim ? " · 사람(활동체)" : ""}</small></h2>
+            <div class="scroll"><table class="g-table">
+              <thead><tr><th>격</th><th>질문</th><th>단수</th><th>복수</th></tr></thead>
+              <tbody>${L.cases.map((c, i) => {
+                const s = noun.sg[i], p = noun.pl[i];
+                return `<tr><td>${c}</td><td class="word">${fmt(L.caseQ[i])}</td>
+                  <td class="word">${s ? `${fmt(s)} ${speakBtn(s)}` : "—"}</td>
+                  <td class="word">${p ? `${fmt(p)} ${speakBtn(p)}` : "—"}</td></tr>`;
+              }).join("")}</tbody>
+            </table></div>
+            ${noun.anim ? `<div class="tip">💡 사람·동물(활동체)은 대격이 생격과 같은 모양입니다.</div>` : ""}
+            ${lang === "uk" && !noun.sg[6] ? `<div class="tip">💡 호격은 주로 사람을 부를 때 씁니다.</div>` : ""}
+          </div>`;
+      } else if (mode === "prep") {
+        const pi = Math.min(state.fPrep, L.preps.length - 1);
+        const pr = L.preps[pi];
+        const pl = state.fPl;
+        const nouns = pr.nouns.map((id) => L.nouns.find((n) => n.id === id));
+        const frames = prepFrames(pr);
+        const rows = nouns.map((n) => {
+          const cells = frames.map((fr) => {
+            const r = prepPhrase(lang, pr, n, pl, fr);
+            const why = prepWhy(lang, pr, fr, r).replace(L.cases[pr.c], "").replace(/^ · /, "");
+            return `<td class="word">${ph(fr, r.p, r.form)} ${speakBtn(r.text)}${why ? `<div class="fwhy">${esc(why)}</div>` : ""}</td>`;
+          }).join("");
+          return `<tr><td>${pic(n)} ${fmt(n.sg[0])}<div class="p">${esc(n.ko)}</div></td>${cells}</tr>`;
+        }).join("");
+        const head = pr.eu ? `<th>명사</th><th>문장 처음</th>${pr.f.map((f) => `<th>${fmt(f)} ___</th>`).join("")}` : `<th>명사</th><th>${fmt(pr.p)} + ${L.cases[pr.c]}</th>`;
+        body = `
+          <div class="chips">${L.preps.map((p, i) => `<button class="chip ${i === pi ? "active" : ""}" data-fp="${i}">${fmt(p.p)} <small>+${L.cases[p.c]} · ${esc(p.ko)}</small></button>`).join("")}</div>
+          <div class="card">
+            <h2><b class="fprep">${fmt(pr.p)}</b> + ${L.cases[pr.c]} <small class="sub">${esc(pr.ko)}</small></h2>
+            <p class="p">${fmt(pr.p)} 뒤에 오는 명사는 <b>${L.cases[pr.c]}</b>(${fmt(L.caseQ[pr.c])})으로 바뀝니다.${pr.eu ? ` 그리고 ${fmt(pr.p)} 자체도 <b>앞에 오는 말의 끝소리</b>와 뒤 단어의 첫소리에 따라 모양이 바뀝니다.` : ""}</p>
+            <div class="row"><button class="chip ${!pl ? "active" : ""}" data-fpl="0">단수</button><button class="chip ${pl ? "active" : ""}" data-fpl="1">복수</button></div>
+            <div class="scroll"><table class="g-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+          </div>`;
+      } else if (mode === "num") {
+        const ni = Math.min(state.fNum, L.nums.length - 1);
+        const num = L.nums[ni];
+        const kind = numKind(num.n);
+        const rows = L.nouns.map((n) => {
+          const r = numPhrase(lang, num, n);
+          return `<tr><td>${pic(n)} ${fmt(n.sg[0])}<div class="p">${esc(n.ko)}</div></td><td class="word"><b class="fprep">${fmt(typeof num.w === "string" ? num.w : num.w[n.g])}</b> ${fmt(r.form)} ${speakBtn(r.text)}</td></tr>`;
+        }).join("");
+        body = `
+          <div class="chips">${L.nums.map((x, i) => `<button class="chip ${i === ni ? "active" : ""}" data-fnum="${i}">${x.n}</button>`).join("")}</div>
+          <div class="card">
+            <h2>${num.n} + <b class="fprep">${NUM_KIND_KO[lang][kind]}</b></h2>
+            <div class="scroll"><table class="g-table"><thead><tr><th>앞에 오는 숫자</th><th>명사 형태</th></tr></thead><tbody>
+              <tr class="${kind === "sg" ? "fhl" : ""}"><td>1, 21, 31 …</td><td>${NUM_KIND_KO[lang].sg}</td></tr>
+              <tr class="${kind === "n2" ? "fhl" : ""}"><td>2, 3, 4, 22 …</td><td>${NUM_KIND_KO[lang].n2}</td></tr>
+              <tr class="${kind === "gpl" ? "fhl" : ""}"><td>5–20, 25 …, 100 · 11–14는 늘 여기</td><td>${NUM_KIND_KO[lang].gpl}</td></tr>
+            </tbody></table></div>
+            <div class="scroll"><table class="g-table"><thead><tr><th>명사</th><th>${num.n} + 명사</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="tip">💡 1과 2는 명사의 성(남성·여성·중성)에 맞춰 모양이 바뀝니다.</div>
+          </div>`;
+      } else {
+        const q = state.fq;
+        if (!q) body = `<div class="card"><p>전치사·숫자·앞에 오는 말에 맞는 형태를 고르는 문제 10개입니다.</p><button class="btn primary" data-fq="start">시작하기</button></div>`;
+        else if (q.i >= q.items.length) body = `<div class="card"><h2>${q.score} / ${q.items.length}</h2><p class="p">틀린 문제는 격변화표와 전치사·숫자 화면에서 다시 확인해 보세요.</p><button class="btn primary" data-fq="start">다시 풀기</button></div>`;
+        else {
+          const it = q.items[q.i];
+          body = `<div class="card">
+            <div class="p">${q.i + 1} / ${q.items.length} · 맞힘 ${q.score}</div>
+            <h2 class="word">${fmt(it.prompt)}</h2>
+            <p class="p">${fmt(it.hint)}</p>
+            <div class="options">${it.opts.map((o, oi) => {
+              let cls = "";
+              if (q.picked != null) { if (oi === it.a) cls = "correct"; else if (oi === q.picked) cls = "wrong"; }
+              return `<button class="option ${cls}" data-fopt="${oi}" ${q.picked != null ? "disabled" : ""}>${fmt(o)}</button>`;
+            }).join("")}</div>
+            ${q.picked != null ? `<div class="tip">💡 ${fmt(it.say)} ${speakBtn(it.say)}<br>${esc(it.why)}</div>
+              <button class="btn primary" data-fq="next">다음 →</button>` : ""}
+          </div>`;
+        }
+      }
+      return `
+        <h1>형태 변화 <small class="sub">${LANG_NAME[state.lang]}</small></h1>
+        <p class="sub">명사는 앞에 무엇이 오느냐(전치사·숫자)에 따라 끝이 바뀝니다.${lang === "uk" ? " 우크라이나어는 전치사 у/в, з/із/зі도 앞에 오는 말의 끝소리에 따라 바뀝니다." : " 러시아어는 в/во, с/со, о/об처럼 전치사가 뒤 단어의 첫소리에 따라 바뀌기도 합니다."}</p>
+        <div class="chips">${modes.map(([m, t]) => `<button class="chip ${m === mode ? "active" : ""}" data-fm="${m}">${t}</button>`).join("")}</div>
+        ${body}`;
     },
 
     milquiz() {
@@ -1405,6 +1503,7 @@
     state.provOpen = null;
     store.set("lang", state.lang);
     state.quiz = null;
+    state.fq = null;
     render();
   });
 
@@ -1414,7 +1513,7 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-mine-sort],[data-mwq],[data-kb],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],#flash");
+    const t = e.target.closest("[data-speak],[data-mine-sort],[data-mwq],[data-kb],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],[data-fm],[data-fn],[data-fp],[data-fpl],[data-fnum],[data-fq],[data-fopt],#flash");
     if (!t) return;
     const d = t.dataset;
 
@@ -1540,6 +1639,23 @@
       return render();
     }
 
+    if (d.fm) { state.fMode = d.fm; return render(); }
+    if (d.fn) { state.fNoun = d.fn; return render(); }
+    if (d.fp != null) { state.fPrep = Number(d.fp); return render(); }
+    if (d.fpl != null) { state.fPl = d.fpl === "1"; return render(); }
+    if (d.fnum != null) { state.fNum = Number(d.fnum); return render(); }
+    if (d.fq === "start") { state.fq = { items: makeFormsQuiz(state.lang), i: 0, score: 0, picked: null }; return render(); }
+    if (d.fq === "next") { state.fq.i++; state.fq.picked = null; return render(); }
+    if (d.fopt != null) {
+      const q = state.fq, it = q.items[q.i], pick = Number(d.fopt);
+      if (q.picked != null) return;
+      q.picked = pick;
+      if (pick === it.a) q.score++;
+      render();
+      const sel = `[data-fopt="${pick}"]`;
+      pick === it.a ? FX.success({ el: sel }) : FX.fail(plain(it.say), { el: sel });
+      return speak(it.say);
+    }
     if (d.lesson != null) { state.lesson = Number(d.lesson); render(); return window.scrollTo(0, 0); }
     if (d.gq) {
       const i = d.gq.lastIndexOf(":");

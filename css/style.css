@@ -386,3 +386,7 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
 /* 단어 그림 (이모지) */
 .wpic { display: inline-block; margin-right: 6px; font-size: 1.15em; line-height: 1; vertical-align: -0.1em; }
 .wpic.big { display: block; margin: 0 auto 8px; font-size: 3rem; text-align: center; }
+.fprep { color: var(--accent, #2563eb); }
+.fwhy { font-size: .78em; margin-top: 2px; }
+tr.fhl td { background: rgba(37, 99, 235, .08); font-weight: 600; }
+.fwhy { font-size: 12px; font-weight: 400; color: var(--muted); font-family: inherit; }
