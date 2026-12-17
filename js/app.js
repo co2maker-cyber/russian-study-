@@ -112,6 +112,9 @@
   // 미리 합성해 둔 음성 파일(audio/<언어>/<해시>.mp3)이 있으면 그것을 틀고, 없으면 브라우저 음성 합성을 쓴다.
   // audioKey·fnv1a 는 tools/gen_audio.py 의 norm_key·fnv1a 와 똑같아야 한다.
   const audioKey = (text) => plain(text).replace(/…/g, "").replace(/\s+/g, " ").trim();
+  // 강세 위치만 다른 문구(о́кна / окна́)는 강세를 남긴 키로 따로 만들어 두었다 (AUDIO_STRESSED)
+  const stressKey = (text) => String(text).replace(/…/g, "").replace(/\s+/g, " ").trim();
+  const isStressed = (lang, key) => ((window.AUDIO_STRESSED || {})[lang] || []).includes(key);
   function fnv1a(str) {
     let h = 0x811c9dc5;
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -150,7 +153,7 @@
     if (player) { player.pause(); player = null; }
     if (window.speechSynthesis) speechSynthesis.cancel();
     const lang = state.lang;
-    const hash = fnv1a(key);
+    const hash = fnv1a(isStressed(lang, key) && hasClip(lang, fnv1a(stressKey(text))) ? stressKey(text) : key);
     if (!hasClip(lang, hash)) return speakTTS(key, rate);
     let failed = false;
     const fallback = () => { if (failed || seq !== speakSeq) return; failed = true; audioSets[lang].delete(hash); speakTTS(key, rate); };
@@ -196,8 +199,8 @@
     toastTimer = setTimeout(() => t.remove(), 2500);
   }
 
-  const speakBtn = (text) => `<button class="speak" data-speak="${esc(plain(text))}" aria-label="발음 듣기">🔊</button>`;
-  const slowBtn = (text) => `<button class="speak" data-speak="${esc(plain(text))}" data-rate="0.55" aria-label="느리게 듣기" title="느리게 듣기">🐢</button>`;
+  const speakBtn = (text) => `<button class="speak" data-speak="${esc(text)}" aria-label="발음 듣기">🔊</button>`;
+  const slowBtn = (text) => `<button class="speak" data-speak="${esc(text)}" data-rate="0.55" aria-label="느리게 듣기" title="느리게 듣기">🐢</button>`;
 
   // ---------- 화면 ----------
   const video = window.VideoStudy ? VideoStudy({ state, store, esc, speakBtn, toast, LANG_NAME, allWords, mine, render: () => render() }) : null;

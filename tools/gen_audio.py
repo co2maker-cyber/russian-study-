@@ -48,9 +48,12 @@ def spoken(lang, text):
     return re.sub(r"[А-ЯЁІЇЄҐ]{2,}", lambda m: ABBR[lang].get(m.group(0), m.group(0)).replace("+", ACUTE), text)
 
 
-def norm_key(text):
-    """js/app.js 의 audioKey() 와 똑같아야 한다."""
-    return re.sub(r"\s+", " ", text.replace(ACUTE, "").replace("…", "")).strip()
+def norm_key(text, stress=False):
+    """js/app.js 의 audioKey() 와 똑같아야 한다.
+    보통은 강세 표시를 빼고 만들지만, 강세 위치만 다른 문구(о́кна / окна́)는 stress=True로 강세를 남겨 따로 만든다."""
+    if not stress:
+        text = text.replace(ACUTE, "")
+    return re.sub(r"\s+", " ", text.replace("…", "")).strip()
 
 
 def fnv1a(text):
@@ -133,9 +136,13 @@ def main():
     texts = json.load(open(args.texts, encoding="utf-8"))
     warnings = []
     manifest = {}
+    stressed = {}
     old = {}
     if os.path.exists(args.manifest):
-        old = json.loads(open(args.manifest, encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
+        src = open(args.manifest, encoding="utf-8").read()
+        old = json.loads(src.split("window.AUDIO_MANIFEST =", 1)[1].split(";\n", 1)[0])
+        if "window.AUDIO_STRESSED =" in src:
+            stressed = json.loads(src.split("window.AUDIO_STRESSED =", 1)[1].split(";\n", 1)[0])
     for lang in ("ru", "uk"):
         if args.only and lang != args.only:
             manifest[lang] = old.get(lang, "")
@@ -146,8 +153,14 @@ def main():
         items = texts[lang][: args.limit] if args.limit else texts[lang]
         seen = {}
         made = 0
+        # 강세 위치만 다른 문구 묶음: 이 문구들은 강세를 남긴 키로 각각 만든다
+        groups = {}
         for text in items:
-            key = norm_key(text)
+            groups.setdefault(norm_key(text), set()).add(norm_key(text, stress=True))
+        stressed[lang] = sorted(k for k, v in groups.items() if len(v) > 1)
+        amb = set(stressed[lang])
+        for text in items:
+            key = norm_key(text, stress=norm_key(text) in amb)
             h = fnv1a(key)
             if h in seen:
                 if seen[h] != text:
@@ -179,6 +192,8 @@ def main():
         f.write("// tools/gen_audio.py 가 만든 파일 — 직접 고치지 말 것.\n")
         f.write("// 미리 합성해 둔 음성 파일 목록: 언어별로 8자리 해시를 이어 붙인 문자열.\n")
         f.write("window.AUDIO_MANIFEST = " + json.dumps(manifest, indent=1) + ";\n")
+        f.write("// 강세 위치만 다른 문구: 이 문구는 강세 표시를 남긴 채 해시를 만든다.\n")
+        f.write("window.AUDIO_STRESSED = " + json.dumps(stressed, ensure_ascii=False) + ";\n")
     for w in warnings:
         print("경고:", w, file=sys.stderr)
 
