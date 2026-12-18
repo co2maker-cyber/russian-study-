@@ -439,7 +439,7 @@ img.wpic.big { width: 150px; height: 150px; border-radius: 18px; }
   display: grid; place-items: center; margin: 0; width: 100%; aspect-ratio: 4 / 3; font-size: 3.4rem;
   background: var(--accent-soft); object-fit: cover; border-radius: 0;
 }
-img.wpic.tile { height: auto; background: #fff; }
+img.wpic.tile { height: auto; aspect-ratio: 1; background: var(--accent-soft); }
 .fprep { color: var(--accent); }
 tr.fhl td { background: var(--accent-soft); font-weight: 600; }
 .fwhy { font-size: 12px; font-weight: 400; color: var(--muted); font-family: inherit; margin-top: 2px; }
