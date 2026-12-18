@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from gen_audio import norm_key, fnv1a
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-STYLE = "{p}, cute 3d render icon, clay style, soft lighting, single subject centered, isolated on plain pastel background"
+STYLE = "{p}, pixar style 3d cartoon render, bright vivid colors, cute, centered, simple plain bright background"
 
 
 def write_manifest():
