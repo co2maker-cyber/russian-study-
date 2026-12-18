@@ -435,11 +435,11 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 24p
 img.wpic { width: 1.7em; height: 1.7em; border-radius: 6px; object-fit: cover; vertical-align: middle; }
 .wpic.big { display: block; margin: 0 auto 8px; font-size: 3rem; text-align: center; }
 img.wpic.big { width: 150px; height: 150px; border-radius: 18px; }
-.wpic.tile {
+.wpic.wtile {
   display: grid; place-items: center; margin: 0; width: 100%; aspect-ratio: 4 / 3; font-size: 3.4rem;
   background: var(--accent-soft); object-fit: cover; border-radius: 0;
 }
-img.wpic.tile { height: auto; aspect-ratio: 1; background: var(--accent-soft); }
+img.wpic.wtile { height: auto; aspect-ratio: 1; background: var(--accent-soft); }
 .fprep { color: var(--accent); }
 tr.fhl td { background: var(--accent-soft); font-weight: 600; }
 .fwhy { font-size: 12px; font-weight: 400; color: var(--muted); font-family: inherit; margin-top: 2px; }

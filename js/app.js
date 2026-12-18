@@ -512,7 +512,7 @@
         <div class="wgrid">
           ${list.map((w) => `
             <div class="wcard ${known.has(w.id) ? "known" : ""}">
-              ${pic(w, "wpic tile")}
+              ${pic(w, "wpic wtile")}
               <div class="wbody">
                 <div class="wterm">${fmt(term(w))}</div>
                 <div class="p">${esc(pron(w))}</div>
