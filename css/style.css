@@ -439,6 +439,9 @@ img.wpic.big { width: 150px; height: 150px; border-radius: 18px; }
   display: grid; place-items: center; margin: 0; width: 100%; aspect-ratio: 4 / 3; font-size: 3.4rem;
   background: var(--accent-soft); object-fit: cover; border-radius: 0;
 }
+.wpic.sprite { background-size: 1000% 1000%; background-repeat: no-repeat; width: 1.7em; height: 1.7em; border-radius: 6px; vertical-align: middle; }
+.wpic.big.sprite { width: 150px; height: 150px; border-radius: 18px; }
+.wpic.wtile.sprite { width: 100%; height: auto; aspect-ratio: 1; border-radius: 0; }
 img.wpic.wtile { height: auto; aspect-ratio: 1; background: var(--accent-soft); }
 .fprep { color: var(--accent); }
 tr.fhl td { background: var(--accent-soft); font-weight: 600; }

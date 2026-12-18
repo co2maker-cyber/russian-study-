@@ -28,19 +28,14 @@
   const pic = (w, cls = "wpic") => {
     if (!w) return "";
     const h = w.ru ? fnv1a(audioKey(w.ru)) : "";
-    if (h && IMG.has(h)) return window.IMG_BUNDLE ? `<img class="${cls}" data-ih="${h}" alt="">` : `<img class="${cls}" src="images/${h}.webp" alt="" loading="lazy" decoding="async">`;
+    if (h && IMG.has(h)) {
+      // 그림을 10×10 묶음 그림(images/s<번호>.webp)으로 합쳐 둔 경우: IMG_SPRITE[해시] = 순번
+      const k = (window.IMG_SPRITE || {})[h];
+      if (k != null) return `<span class="${cls} sprite" aria-hidden="true" style="background-image:url(images/s${Math.floor(k / 100)}.webp);background-position:${((k % 10) / 9) * 100}% ${((Math.floor(k / 10) % 10) / 9) * 100}%"></span>`;
+      return `<img class="${cls}" src="images/${h}.webp" alt="" loading="lazy" decoding="async">`;
+    }
     return w.e ? `<span class="${cls}" aria-hidden="true">${esc(w.e)}</span>` : "";
   };
-  // 그림을 한 파일(images.bin)로 묶어 둔 경우: IMG_BUNDLE[해시] = [시작, 길이]
-  let imgBlob = null; const imgUrls = {};
-  function fillImgs() {
-    if (!window.IMG_BUNDLE || !app.querySelector("img[data-ih]:not([src])")) return;
-    if (!imgBlob) imgBlob = fetch("images.bin").then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
-    imgBlob.then((blob) => app.querySelectorAll("img[data-ih]:not([src])").forEach((el) => {
-      const h = el.dataset.ih, e = window.IMG_BUNDLE[h];
-      if (e) el.src = imgUrls[h] || (imgUrls[h] = URL.createObjectURL(blob.slice(e[0], e[0] + e[1], "image/webp")));
-    })).catch(() => {});
-  }
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
   // ---------- 진도 저장 ----------
@@ -1500,7 +1495,6 @@
     if (at && at !== render.lastTab) { render.lastTab = at; at.scrollIntoView({ block: "nearest", inline: "center" }); }
     document.querySelectorAll(".chips.cats").forEach((c) => (render.catScroll = c.scrollLeft));
     app.innerHTML = views[state.view]();
-    fillImgs();
     const cc = app.querySelector(".chips.cats");
     if (cc) { cc.scrollLeft = render.catScroll || 0; const ac = cc.querySelector(".chip.active"); if (ac && (ac.offsetLeft < cc.scrollLeft || ac.offsetLeft + ac.offsetWidth > cc.scrollLeft + cc.clientWidth)) cc.scrollLeft = ac.offsetLeft - 14; }
     if (state.view === "video" && video) video.mount(app);
