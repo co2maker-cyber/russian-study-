@@ -23,7 +23,14 @@
   const app = document.getElementById("app");
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // 단어 그림 (이모지). 뜻을 맞히는 문제에서는 답이 보이지 않도록 쓰지 않는다.
-  const pic = (w, cls = "wpic") => (w && w.e ? `<span class="${cls}" aria-hidden="true">${esc(w.e)}</span>` : "");
+  // 생성한 그림(images/<러시아어 단어 해시>.webp)이 있으면 그림을, 없으면 이모지를 쓴다.
+  const IMG = new Set(String(window.WORD_IMG || "").split(" ").filter(Boolean));
+  const pic = (w, cls = "wpic") => {
+    if (!w) return "";
+    const h = w.ru ? fnv1a(audioKey(w.ru)) : "";
+    if (h && IMG.has(h)) return `<img class="${cls}" src="images/${h}.webp" alt="" loading="lazy" decoding="async">`;
+    return w.e ? `<span class="${cls}" aria-hidden="true">${esc(w.e)}</span>` : "";
+  };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
   // ---------- 진도 저장 ----------
@@ -439,22 +446,28 @@
         ["mywords", "⭐", "내 단어장", getMine().length ? `${getMine().length}개 · 오늘 복습 ${getMine().filter(isDue).length}개` : "영상에서 모은 단어"],
       ];
       return `
-        <h1>${LANG_NAME[state.lang]} 공부를 시작해요</h1>
-        <p class="sub">위에서 학습 언어를 바꿀 수 있습니다. 진도는 언어별로 이 브라우저에 저장됩니다.</p>
-        <div class="card">
-          <div class="row" style="justify-content:space-between"><span><b>외운 단어 ${known.size} / ${total}</b> (${pct}%)</span><span class="p">⭐ 총 ${FX.xp} XP · 🔥 최고 ${FX.best}연속</span></div>
-          <div class="progress"><div style="width:${pct}%"></div></div>
+        <div class="card hero">
+          <div>
+            <h1>${LANG_NAME[state.lang]} 공부를 시작해요</h1>
+            <p class="sub">진도는 언어별로 이 브라우저에 저장됩니다.</p>
+          </div>
+          <div class="hero-stats">
+            <div><b>${known.size}<small> / ${total}</small></b><small>외운 단어</small></div>
+            <div><b>⭐ ${FX.xp}</b><small>경험치</small></div>
+            <div><b>🔥 ${FX.best}</b><small>최고 연속</small></div>
+          </div>
+          <div class="progress" title="${pct}%"><div style="width:${pct}%"></div></div>
         </div>
         <h2>학습 메뉴</h2>
-        <div class="grid">
+        <div class="grid menu-grid">
           ${menu.map(([v, i, t, d]) => `<button class="card menu-card" data-go="${v}"><div class="icon">${i}</div><b>${t}</b><small>${d}</small></button>`).join("")}
         </div>
         <h2>주제별 진도</h2>
         <div class="grid">
           ${CATEGORIES.map((c) => {
             const n = c.words.filter((_, i) => known.has(`${c.id}:${i}`)).length;
-            return `<div class="card"><div>${c.icon} <b>${c.name}</b></div><small class="sub">${n} / ${c.words.length}</small>
-              <div class="progress"><div style="width:${(n / c.words.length) * 100}%"></div></div></div>`;
+            return `<button class="card cat-card menu-card" data-go="words" data-cat="${c.id}"><div>${c.icon} <b style="display:inline">${c.name}</b></div><small class="sub">${n} / ${c.words.length}</small>
+              <div class="progress"><div style="width:${(n / c.words.length) * 100}%"></div></div></button>`;
           }).join("")}
         </div>`;
     },
@@ -485,18 +498,19 @@
         <h1>단어장</h1>
         <p class="sub">'외움'을 표시하면 진도에 반영됩니다. ${state.stress ? "<span class=\"stress\">강조된 모음</span>에 강세가 있습니다. 한 음절 단어는 표시하지 않습니다." : ""}</p>
         ${catChips()}
-        <table>
-          <thead><tr><th>뜻</th><th>${LANG_NAME[state.lang]}</th><th>듣기</th><th></th></tr></thead>
-          <tbody>
-            ${list.map((w) => `
-              <tr>
-                <td>${pic(w)}${esc(w.ko)}</td>
-                <td class="word">${fmt(term(w))}<div class="p" style="font-weight:400">${esc(pron(w))}</div></td>
-                <td>${speakBtn(term(w))}</td>
-                <td><button class="known-btn ${known.has(w.id) ? "on" : ""}" data-known="${w.id}">${known.has(w.id) ? "✓ 외움" : "외움"}</button></td>
-              </tr>`).join("")}
-          </tbody>
-        </table>`;
+        <p class="wcount">${list.length}개 · 외움 ${list.filter((w) => known.has(w.id)).length}개</p>
+        <div class="wgrid">
+          ${list.map((w) => `
+            <div class="wcard ${known.has(w.id) ? "known" : ""}">
+              ${pic(w, "wpic tile")}
+              <div class="wbody">
+                <div class="wterm">${fmt(term(w))}</div>
+                <div class="p">${esc(pron(w))}</div>
+                <div class="wko">${esc(w.ko)}</div>
+                <div class="wacts">${speakBtn(term(w))}<button class="known-btn ${known.has(w.id) ? "on" : ""}" data-known="${w.id}">${known.has(w.id) ? "✓ 외움" : "외움"}</button></div>
+              </div>
+            </div>`).join("")}
+        </div>`;
     },
 
     cards() {
@@ -1206,7 +1220,7 @@
   function catChips() {
     const n = getMine().length;
     const chips = [{ id: "all", name: "전체", icon: "📚" }, ...(n ? [{ id: "mine", name: `내 단어장 ${n}`, icon: "⭐" }] : []), ...CATEGORIES];
-    return `<div class="chips">${chips.map((c) => `<button class="chip ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.icon} ${c.name}</button>`).join("")}</div>`;
+    return `<div class="chips cats">${chips.map((c) => `<button class="chip ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">${c.icon} ${c.name}</button>`).join("")}</div>`;
   }
 
   // ---------- 군사 퀴즈 ----------
@@ -1472,7 +1486,12 @@
     document.documentElement.lang = "ko";
     document.querySelectorAll(".lang-switch button").forEach((b) => b.classList.toggle("active", b.dataset.lang === state.lang));
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
+    const at = document.querySelector(".tabs button.active");
+    if (at && at !== render.lastTab) { render.lastTab = at; at.scrollIntoView({ block: "nearest", inline: "center" }); }
+    document.querySelectorAll(".chips.cats").forEach((c) => (render.catScroll = c.scrollLeft));
     app.innerHTML = views[state.view]();
+    const cc = app.querySelector(".chips.cats");
+    if (cc) { cc.scrollLeft = render.catScroll || 0; const ac = cc.querySelector(".chip.active"); if (ac && (ac.offsetLeft < cc.scrollLeft || ac.offsetLeft + ac.offsetWidth > cc.scrollLeft + cc.clientWidth)) cc.scrollLeft = ac.offsetLeft - 14; }
     if (state.view === "video" && video) video.mount(app);
     // 화면이 바뀌어 녹음 대상이 사라지면 녹음을 정리
     if (recState.key && !micTargets[recState.key]) { resetRec(); }
@@ -1487,7 +1506,7 @@
   }
 
   const soundBtn = document.getElementById("sound-toggle");
-  const paintSound = () => { soundBtn.classList.toggle("on", FX.sound); soundBtn.textContent = FX.sound ? "🔔 효과음" : "🔕 효과음"; soundBtn.setAttribute("aria-pressed", FX.sound); };
+  const paintSound = () => { soundBtn.classList.toggle("on", FX.sound); soundBtn.innerHTML = (FX.sound ? "🔔" : "🔕") + '<span class="lbl"> 효과음</span>'; soundBtn.setAttribute("aria-pressed", FX.sound); };
   soundBtn.addEventListener("click", () => { FX.toggleSound(); paintSound(); });
   paintSound();
   FX.updateBadge();
@@ -1628,7 +1647,7 @@
     }
     if (d.stag) { filterSentences(d.stag); return render(); }
     if (d.prov != null) { const i = Number(d.prov); state.provOpen = state.provOpen === i ? null : i; return render(); }
-    if (d.go) return go(d.go);
+    if (d.go) { if (d.cat) state.cat = d.cat; return go(d.go); }
     if (d.cat) { state.cat = d.cat; if (state.view === "quiz") state.quiz = null; return render(); }
     if (d.known) { toggleKnown(d.known); return render(); }
 

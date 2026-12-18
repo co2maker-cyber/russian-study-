@@ -12,8 +12,8 @@
     <div class="brand">Кирилл <span>스터디</span></div>
     <div class="top-controls">
         <span id="xp-badge" class="xp-badge" title="경험치 · 연속 정답"></span>
-        <button id="sound-toggle" class="stress-toggle sound" aria-pressed="true" title="효과음 켜기/끄기">🔔 효과음</button>
-        <button id="stress-toggle" class="stress-toggle" aria-pressed="true" title="강세 표시 켜기/끄기">а́ 강세 표시</button>
+        <button id="sound-toggle" class="stress-toggle sound" aria-pressed="true" title="효과음 켜기/끄기">🔔<span class="lbl"> 효과음</span></button>
+        <button id="stress-toggle" class="stress-toggle" aria-pressed="true" title="강세 표시 켜기/끄기">а́<span class="lbl"> 강세</span></button>
       <div class="lang-switch" role="group" aria-label="학습 언어">
       <button data-lang="ru" class="active">러시아어</button>
       <button data-lang="uk">우크라이나어</button>
@@ -22,20 +22,22 @@
   </header>
 
   <nav class="tabs">
-    <button data-view="home" class="active">홈</button>
-    <button data-view="alphabet">알파벳</button>
-    <button data-view="words">단어장</button>
-    <button data-view="cards">플래시카드</button>
-    <button data-view="practice">발음 연습</button>
-    <button data-view="quiz">퀴즈</button>
-    <button data-view="milquiz">군사 퀴즈</button>
-    <button data-view="sentence">문장 만들기</button>
-    <button data-view="grammar">문법</button>
-    <button data-view="forms">형태 변화</button>
-    <button data-view="proverb">명언·속담</button>
-    <button data-view="compare">러↔우 비교</button>
-    <button data-view="video">🎬 영상</button>
-    <button data-view="mywords">⭐ 내 단어장</button>
+    <button data-view="home" class="active"><i>🏠</i>홈</button>
+    <button data-view="alphabet"><i>🔤</i>알파벳</button>
+    <button data-view="words"><i>📖</i>단어장</button>
+    <button data-view="cards"><i>🃏</i>플래시카드</button>
+    <button data-view="quiz"><i>✅</i>퀴즈</button>
+    <button data-view="practice"><i>🎤</i>발음 연습</button>
+    <button data-view="sentence"><i>🧩</i>문장 만들기</button>
+    <span class="sep"></span>
+    <button data-view="grammar"><i>📐</i>문법</button>
+    <button data-view="forms"><i>🔀</i>형태 변화</button>
+    <button data-view="compare"><i>⚖️</i>러↔우 비교</button>
+    <button data-view="proverb"><i>📜</i>명언·속담</button>
+    <span class="sep"></span>
+    <button data-view="milquiz"><i>🪖</i>군사 퀴즈</button>
+    <button data-view="video"><i>🎬</i>영상</button>
+    <button data-view="mywords"><i>⭐</i>내 단어장</button>
   </nav>
 
   <main id="app"></main>
@@ -48,6 +50,7 @@
   <script src="js/forms.js"></script>
   <script src="js/sentences.js"></script>
   <script src="js/audio-manifest.js"></script>
+  <script src="js/img-manifest.js"></script>
   <script src="js/listen.js"></script>
   <script src="js/video.js"></script>
   <script src="js/app.js"></script>
