@@ -44,6 +44,7 @@ css/style.css   스타일 (다크 모드 지원)
 js/data.js      알파벳·단어·비교 데이터  ← 단어 추가는 여기서
 js/grammar.js   문법 강의 데이터 (강세는 모음 뒤에 ` 로 표기)
 js/forms.js     형태 변화 데이터와 규칙 (격변화표, 전치사·숫자·앞소리에 따른 변화)
+js/toeic.js, js/toeic-data.js  토익 학습 (단어 160개, Part 5 30문제, Part 2 15문제)
 js/img-manifest.js 그림이 있는 단어 목록 (tools/gen_images.py 가 만듦)
 images/         단어 그림 (webp 256px, sd-turbo 로 생성)
 tools/img_prompts.json 단어별 그림 설명, tools/gen_images.py 그림 생성

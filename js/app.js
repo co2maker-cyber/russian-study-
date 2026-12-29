@@ -218,7 +218,9 @@
   const video = window.VideoStudy ? VideoStudy({ state, store, esc, speakBtn, toast, LANG_NAME, allWords, mine, render: () => render() }) : null;
   const ytLink = (m) => `https://www.youtube.com/watch?v=${encodeURIComponent(m.vid)}${m.t != null ? "&t=" + m.t + "s" : ""}`;
   const fmtSec = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  const toeic = window.ToeicStudy ? ToeicStudy({ store, esc, toast, render: () => render() }) : null;
   const views = {
+    toeic() { return toeic ? toeic.view() : "<p>토익 기능을 불러오지 못했습니다.</p>"; },
     mywords() {
       const all = getMine();
       const sort = state.mineSort || "added";
@@ -436,6 +438,7 @@
       const total = allWords().length;
       const pct = Math.round((known.size / total) * 100);
       const menu = [
+        ["toeic", "🇬🇧", "토익 학습", "영어 단어 160개 · Part 5 · Part 2"],
         ["alphabet", "🔤", "알파벳", "키릴 문자 33자와 발음"],
         ["words", "📖", "단어장", `주제별 단어 ${total}개`],
         ["cards", "🃏", "플래시카드", "뒤집으며 암기하기"],
@@ -1540,10 +1543,11 @@
   });
 
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-speak],[data-mine-sort],[data-mwq],[data-kb],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],[data-fm],[data-fn],[data-fp],[data-fpl],[data-fnum],[data-fq],[data-fopt],#flash");
+    const t = e.target.closest("[data-speak],[data-mine-sort],[data-mwq],[data-kb],[data-msq],[data-mlq],[data-mlopt],[data-mine-go],[data-mine-del],[data-mine-clear],[data-mine-csv],[data-go],[data-cat],[data-known],[data-card],[data-quiz],[data-opt],[data-lesson],[data-gq],[data-greset],[data-say],[data-mic],[data-pr],[data-pick],[data-unpick],[data-sent],[data-stag],[data-prov],[data-mq],[data-mopt],[data-mscope],[data-fm],[data-fn],[data-fp],[data-fpl],[data-fnum],[data-fq],[data-fopt],[data-tc],#flash");
     if (!t) return;
     const d = t.dataset;
 
+    if (d.tc) return toeic.click(d);
     if (d.speak != null) { e.stopPropagation(); return speak(d.speak, d.rate ? Number(d.rate) : undefined); }
     if (d.mineSort) { state.mineSort = d.mineSort; return render(); }
     if (d.mineGo === "mywrite") { startMineWrite(); go("mywrite"); return mwqAutoplay(); }
