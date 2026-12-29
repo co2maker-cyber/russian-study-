@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """사이트가 읽어 주는 문구를 신경망 음성으로 미리 합성해 audio/{ru,uk}/<hash>.mp3 로 저장한다.
 
-  러시아어    Silero TTS v5 (models.silero.ai/models/tts/ru/v5_ru.pt)
-  우크라이나어 HolosTTS (huggingface.co/patriotyk/HolosTTS, 처음 실행할 때 자동으로 받는다)
+  러시아어·우크라이나어  Silero v5_cis_base_nostress (MIT 라이선스)
+  (models.silero.ai/models/tts/ru/v5_cis_base_nostress.pt, 목소리 ru_igor · ukr_roman)
 
-두 모델 모두 데이터에 적힌 강세(U+0301)를 그대로 따른다.
+데이터에 적힌 강세(U+0301)를 그대로 따른다.
 
 준비:
   python3 -m venv tts
   tts/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
-  tts/bin/pip install numpy scipy holos-tts-onnx git+https://github.com/patriotyk/ipa-uk.git
-  curl -O https://models.silero.ai/models/tts/ru/v5_ru.pt
+  tts/bin/pip install numpy
+  curl -O https://models.silero.ai/models/tts/ru/v5_cis_base_nostress.pt
   ffmpeg 필요.
 
 사용:
   node tools/list_texts.js > texts.json
-  tts/bin/python tools/gen_audio.py texts.json --silero v5_ru.pt
+  tts/bin/python tools/gen_audio.py texts.json --silero v5_cis_base_nostress.pt
 
 이미 있는 파일은 건너뛰고(--force 로 다시 생성), 목록에서 빠진 문구의 파일은 지운다.
 끝나면 js/audio-manifest.js 를 새로 쓴다.
@@ -42,9 +42,15 @@ ABBR = {
 WHOLE = {"ru": {"ё": "йо"}, "uk": {}}
 
 
+# 데이터에 강세 표시가 없는 단어
+FIX = {"ru": {"краткое": "кра́ткое", "мягкий": "мя́гкий", "обо": "обо́", "Минсу": "Минсу́"}, "uk": {"м'який": "м'яки́й", "Мінсу": "Мінсу́"}}
+
+
 def spoken(lang, text):
     """합성기에 넣을 글: 약어를 읽는 소리대로 바꾼다."""
     text = WHOLE[lang].get(text, text)
+    for plain_word, marked in FIX[lang].items():
+        text = re.sub(rf"\b{plain_word}\b", marked, text)
     return re.sub(r"[А-ЯЁІЇЄҐ]{2,}", lambda m: ABBR[lang].get(m.group(0), m.group(0)).replace("+", ACUTE), text)
 
 
@@ -66,39 +72,45 @@ def fnv1a(text):
     return f"{h:08x}"
 
 
-class Silero:
-    """러시아어. 강세는 강세 모음 '앞'에 + 를 붙여 넘긴다."""
-    rate = 48000
+VOWELS = {"ru": "аеёиоуыэюяАЕЁИОУЫЭЮЯ", "uk": "аеєиіїоуюяАЕЄИІЇОУЮЯ"}
 
-    def __init__(self, path, speaker):
+
+def mark_stress(lang, text):
+    """강세 모음 앞에 + 를 붙인다. 강세 표시가 없는 단어는 모음이 하나면(또는 ё 가 있으면) 그 모음에 붙인다."""
+    v = VOWELS[lang]
+
+    def one(m):
+        w = m.group(0)
+        if ACUTE in w:
+            return re.sub("(.)" + ACUTE, r"+\1", w)
+        if lang == "ru" and ("ё" in w or "Ё" in w):
+            return re.sub("([ёЁ])", r"+\1", w, count=1)
+        if sum(c in v for c in w) == 1:
+            return re.sub(f"([{v}])", r"+\1", w)
+        return w
+
+    return re.sub(r"[\w'’ʼ" + ACUTE + r"]+", one, text)
+
+
+class Silero:
+    """Silero v5_cis_base_nostress (MIT 라이선스, 상업 이용 가능). 강세는 강세 모음 '앞'에 + 를 붙여 넘긴다."""
+    rate = 48000
+    _model = None
+
+    def __init__(self, path, speaker, lang):
         import torch
         torch.set_num_threads(4)
-        self.model = torch.package.PackageImporter(path).load_pickle("tts_models", "model")
-        self.model.to("cpu")
-        self.speaker = speaker
+        if Silero._model is None:
+            Silero._model = torch.package.PackageImporter(path).load_pickle("tts_models", "model")
+            Silero._model.to("cpu")
+        self.speaker, self.lang = speaker, lang
 
     def synth(self, text):
-        text = re.sub("(.)" + ACUTE, r"+\1", text)
+        text = mark_stress(self.lang, re.sub(r"\s[—–-]\s", ", ", text))
         if text[-1] not in ".?!":
             text += "."
-        audio = self.model.apply_tts(text=text, speaker=self.speaker, sample_rate=self.rate, put_accent=True, put_yo=True)
+        audio = Silero._model.apply_tts(text=text, speaker=self.speaker, sample_rate=self.rate)
         return audio.numpy().astype(np.float32)
-
-
-class Holos:
-    """우크라이나어. 강세 기호가 붙은 글을 IPA 로 바꿔 넘긴다."""
-    rate = 24000
-
-    def __init__(self, voice, speed):
-        from holos_onnx import HolosTTS
-        from ipa_uk import ipa
-        self.model, self.ipa, self.voice, self.speed = HolosTTS(), ipa, voice, speed
-
-    def synth(self, text):
-        text = re.sub(r"\s[—–-]\s", ", ", text)
-        if text[-1] not in ".?!":
-            text += "."
-        return np.asarray(self.model.generate(self.ipa(text), voice=self.voice, speed=self.speed), dtype=np.float32).reshape(-1)
 
 
 def trim(audio, rate, pad=0.06):
@@ -122,10 +134,9 @@ def write_mp3(audio, rate, path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("texts")
-    ap.add_argument("--silero", default="v5_ru.pt", help="Silero 러시아어 모델 파일")
-    ap.add_argument("--ru-voice", default="kseniya")
-    ap.add_argument("--uk-voice", default="Speaker_11")
-    ap.add_argument("--uk-speed", type=float, default=0.92)
+    ap.add_argument("--silero", default="v5_cis_base_nostress.pt", help="Silero CIS 모델 파일")
+    ap.add_argument("--ru-voice", default="ru_igor")
+    ap.add_argument("--uk-voice", default="ukr_roman")
     ap.add_argument("--out", default=os.path.join(ROOT, "audio"))
     ap.add_argument("--manifest", default=os.path.join(ROOT, "js", "audio-manifest.js"))
     ap.add_argument("--only", choices=["ru", "uk"], help="한 언어만 다시 만들기")
@@ -147,7 +158,7 @@ def main():
         if args.only and lang != args.only:
             manifest[lang] = old.get(lang, "")
             continue
-        engine = Silero(args.silero, args.ru_voice) if lang == "ru" else Holos(args.uk_voice, args.uk_speed)
+        engine = Silero(args.silero, args.ru_voice if lang == "ru" else args.uk_voice, lang)
         outdir = os.path.join(args.out, lang)
         os.makedirs(outdir, exist_ok=True)
         items = texts[lang][: args.limit] if args.limit else texts[lang]
