@@ -20,7 +20,7 @@
 - **영상으로 배우기**: 유튜브 주소를 넣고 🎙️ 자막 자동 생성을 누르면, 영상 소리를 브라우저 안에서 음성 인식(Whisper)으로 받아써 시간별 자막을 만듦(컴퓨터의 Chrome·Edge, 공유 창에서 '이 탭' + '탭 오디오 공유'). 유튜브 스크립트를 붙여 넣어도 됨. 문장별 한국어 번역, 들어간 단어와 뜻(단어장 단어는 변화형까지, 기본 단어 뜻 내장, 빈도순), 단어장 표현을 정리하고, 시간을 누르면 그 장면으로 이동. 자동 번역은 Chrome의 내장 번역(Translator API), 없으면 구글 번역·파파고 링크
 - **내 단어장**: 영상 단어 목록에서 ☆을 누르면 뜻·나온 문장·영상 위치와 함께 저장. 뜻 고치기, CSV 내보내기, 플래시카드·퀴즈·발음 연습의 '⭐ 내 단어장' 분류로 복습, 문장 만들기의 '⭐ 내 단어장'에서 그 단어가 나온 영상 문장 순서 맞추기, 🎧 듣기 퀴즈(단어를 듣고 뜻·철자 고르기, 그 단어가 나온 영상 장면을 듣고 들린 단어 고르기), 🗣️ 말하기 퀴즈(뜻 보고 말하기, 빈칸 영상 문장 말하기, 듣고 따라 말하기를 음성 인식으로 채점, 70점 이상 통과), ✍️ 쓰기 퀴즈(뜻 보고 쓰기, 듣고 쓰기, 빈칸에 문장 속 모양 그대로 쓰기 · 화면 키릴 자판 · 한 글자 힌트 · 틀린 글자 표시)
 - **내 단어장 복습 기록·진도**: 퀴즈에서 맞히고 틀린 기록을 단어마다 저장해 익힘 단계(0~5)로 표시(새 단어 → 학습 중 → 익숙함 → 외움). 맞히면 단계가 오르고 다음 복습 간격이 1·2·4·7·14일로 늘어나며, 퀴즈는 복습할 때가 된 단어와 많이 틀린 단어부터 출제. 외운 비율, 오늘 복습할 단어, 연속 학습일, 정답률, 최근 14일 복습 막대, 단어별 퀴즈 종류별 기록, 정렬(복습할 순·많이 틀린 순)
-- 🔊 발음 듣기: 신경망 음성(러시아어 Silero, 우크라이나어 HolosTTS)으로 미리 합성해 둔 MP3를 재생합니다. 강세 표시대로 읽고, 기기·브라우저와 상관없이 같은 소리가 납니다. 파일이 없는 문구만 브라우저 음성 합성(Web Speech API)으로 읽으며, 이때는 기기에 설치된 음성 가운데 자연스러운 것을 먼저 고릅니다.
+- 🔊 발음 듣기: 신경망 음성(Silero CIS)으로 미리 합성해 둔 MP3를 재생합니다. 강세 표시대로 읽고, 기기·브라우저와 상관없이 같은 소리가 납니다. 파일이 없는 문구만 브라우저 음성 합성(Web Speech API)으로 읽으며, 이때는 기기에 설치된 음성 가운데 자연스러운 것을 먼저 고릅니다.
 
 ## 실행
 `index.html`을 브라우저로 열면 됩니다. 또는:
@@ -66,10 +66,10 @@ tools/          음성 생성 스크립트
 ```bash
 python3 -m venv tts
 tts/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
-tts/bin/pip install numpy scipy holos-tts-onnx git+https://github.com/patriotyk/ipa-uk.git
-curl -O https://models.silero.ai/models/tts/ru/v5_ru.pt
+tts/bin/pip install numpy
+curl -O https://models.silero.ai/models/tts/ru/v5_cis_base_nostress.pt
 node tools/list_texts.js > texts.json
-tts/bin/python tools/gen_audio.py texts.json --silero v5_ru.pt
+tts/bin/python tools/gen_audio.py texts.json --silero v5_cis_base_nostress.pt
 ```
 
 새 문구만 합성하고, 빠진 문구의 파일은 지우며, `js/audio-manifest.js`를 갱신합니다. ffmpeg가 필요합니다.
@@ -77,7 +77,7 @@ tts/bin/python tools/gen_audio.py texts.json --silero v5_ru.pt
 약어(БПЛА, ЗСУ 등)를 읽는 방법은 `tools/gen_audio.py`의 `ABBR`에 적습니다.
 
 ## 음성 출처
-`audio/`의 음성은 다음 모델로 합성했습니다. 둘 다 데이터에 표시된 강세대로 읽습니다.
-- 러시아어: [Silero TTS](https://github.com/snakers4/silero-models) v5, 화자 `kseniya` — CC BY-NC-SA 4.0 (비상업적 이용만 허용)
-- 우크라이나어: [HolosTTS](https://huggingface.co/patriotyk/HolosTTS), 화자 `Speaker_11` — MIT
+`audio/`의 음성은 다음 모델로 합성했습니다. 데이터에 표시된 강세대로 읽습니다.
+- [Silero TTS](https://github.com/snakers4/silero-models) `v5_cis_base_nostress` — MIT (상업 이용 가능). 러시아어 화자 `ru_igor`, 우크라이나어 화자 `ukr_roman`
+- 단어 그림: SD-Turbo — Stability AI Community License (자세한 표기는 `NOTICE.md`)
 - 자막 자동 생성: [Whisper](https://huggingface.co/onnx-community/whisper-base) (Apache 2.0)를 [Transformers.js](https://github.com/huggingface/transformers.js)로 브라우저에서 실행. 모델은 처음 사용할 때 사용자의 브라우저가 Hugging Face에서 내려받음
